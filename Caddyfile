@@ -1,0 +1,15 @@
+# Caddy reverse proxy for Snowburst (automatic HTTPS via Let's Encrypt).
+# 1. Replace game.example.com with your domain (A record -> Lightsail static IP).
+# 2. Put this file at /etc/caddy/Caddyfile and run: sudo systemctl reload caddy
+game.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8080
+}

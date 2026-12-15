@@ -1,0 +1,16 @@
+{
+  "name": "snowburst",
+  "version": "1.0.0",
+  "description": "Snowburst - an endless avalanche-escape downhill runner built with Three.js",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "three": "0.170.0"
+  }
+}

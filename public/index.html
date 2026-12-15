@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0d1b2a">
+  <title>Snowburst</title>
+  <meta name="description" content="Outrun the avalanche. An endless downhill snowboard escape.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏂</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="danger"></div>
+  <div id="warn"><span>◀</span> AVALANCHE</div>
+
+  <div id="hud" class="hidden">
+    <div class="stats">
+      <div class="stat"><span class="label">Score</span><span class="val"><span id="score">0</span><small>pts</small></span></div>
+      <div class="stat"><span class="label">Distance</span><span class="val"><span id="dist">0</span><small>m</small></span></div>
+      <div class="stat"><span class="label">Speed</span><span class="val"><span id="speed">0</span><small>km/h</small></span></div>
+    </div>
+    <div id="meter">
+      <div class="meter-row"><span class="label">Snowburst</span><span id="lead">—</span></div>
+      <div class="meter-track"><div id="meter-fill"></div></div>
+      <div id="boost">
+        <div class="meter-row"><span class="label">Boost <kbd>Shift</kbd></span></div>
+        <div class="meter-track"><div id="boost-fill"></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="combo">
+    <div class="cb-row"><span id="combo-label">NEAR MISS</span><span id="combo-mult">×1</span></div>
+    <div class="cb-track"><div id="combo-fill"></div></div>
+    <div id="combo-pts">+0</div>
+  </div>
+  <div id="nitro-fx"></div>
+  <div id="engulf"></div>
+  <div id="burial"></div>
+  <div id="engulf-ui">
+    <div class="eg-title">ENGULFED</div>
+    <div class="eg-hint">Hold <kbd class="kb">Shift</kbd><b class="tc">BOOST</b> to break free</div>
+    <div class="meter-track"><div id="bury-fill"></div></div>
+  </div>
+  <div id="trick-pop"></div>
+  <div id="toast"></div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <p class="eyebrow">An endless descent</p>
+      <h1>SNOWBURST</h1>
+      <p class="tag">The mountain has let go. A wall of snow is right behind you. Ride fast, jump clean, don't look back.</p>
+      <button id="start" class="primary">Start run</button>
+      <p id="menu-best" class="best"></p>
+      <div class="controls">
+        <div><kbd>Space</kbd><kbd>↑</kbd> Jump <em>(hold for higher)</em></div>
+        <div><kbd>Shift</kbd> Boost <em>(hold)</em> · <kbd>↓</kbd> Brake <em>(in the air: drop fast)</em></div>
+        <div>Skim past rocks &amp; trees for near-miss combos (×2 to ×5) · grab rare ⚡ nitro</div>
+        <div><kbd>←</kbd><kbd>→</kbd> Steer <em>(once the camera is behind you)</em></div>
+        <div>In the air: <kbd>Z</kbd> Backflip <kbd>X</kbd> Frontflip <kbd>C</kbd> 360 <kbd>V</kbd> Roll</div>
+        <div><em>Land tricks upright for points and boost. Chain them for a multiplier.</em></div>
+      </div>
+      <div class="board"><h3>Top runs</h3><ol id="scores-menu"></ol></div>
+    </div>
+  </div>
+
+  <div id="over" class="overlay hidden">
+    <div class="panel">
+      <p class="eyebrow" id="over-sub"></p>
+      <h2 id="over-title">Buried</h2>
+      <div class="final"><span id="final-score">0</span><small>pts</small></div>
+      <p id="final-detail" class="detail"></p>
+      <form id="submit-form" autocomplete="off">
+        <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name">
+        <button type="submit">Save score</button>
+      </form>
+      <p id="submit-msg"></p>
+      <button id="restart" class="primary">Run again</button>
+      <div class="board"><h3>Top runs</h3><ol id="scores-over"></ol></div>
+    </div>
+  </div>
+
+  <div id="touch">
+    <div class="left">
+      <button data-k="left" class="steer" aria-label="Steer left">◀</button>
+      <button data-k="right" class="steer" aria-label="Steer right">▶</button>
+    </div>
+    <div class="right">
+      <button data-k="trick" class="trick" aria-label="Trick">FLIP</button>
+      <button data-k="brake" class="dropbtn" aria-label="Drop / brake">DROP</button>
+      <button data-k="boost" class="boostbtn" aria-label="Boost">BOOST</button>
+      <button data-k="jump" class="jump" aria-label="Jump">JUMP</button>
+    </div>
+  </div>
+
+  <div id="loading">Carving the mountain…</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
