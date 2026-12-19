@@ -1,19 +1,20 @@
 import express from 'express';
 import path from 'node:path';
-import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { verifyRun } from './verify-run.js';
+import { openScoreStore } from './score-store.js';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT ?? 8080);
 // Behind Caddy in production we only listen on loopback; locally this is also fine.
 const HOST = process.env.HOST || '127.0.0.1';
-const DATA_FILE = path.join(__dirname, 'data', 'scores.json');
-const MAX_SCORES = 50;
+const DATA_FILE = process.env.SCORE_FILE || path.join(__dirname, 'data', 'scores.json');
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback'); // Caddy forwards X-Forwarded-For
-app.use(express.json({ limit: '2kb' }));
+app.use('/api/scores', express.json({ limit: '1mb' }));
 
 // Three.js served straight from node_modules (only the folders the client needs).
 const threeRoot = path.join(__dirname, 'node_modules', 'three');
@@ -22,44 +23,39 @@ app.use('/vendor/three/examples/jsm', express.static(path.join(threeRoot, 'examp
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // ---------- tiny JSON-file leaderboard ----------
-let scores = [];
-try {
-  scores = JSON.parse(await fs.readFile(DATA_FILE, 'utf8'));
-  if (!Array.isArray(scores)) scores = [];
-} catch { scores = []; }
+const board = await openScoreStore(DATA_FILE);
 
-let writing = Promise.resolve();
-function persist() {
-  writing = writing.then(() =>
-    fs.mkdir(path.dirname(DATA_FILE), { recursive: true })
-      .then(() => fs.writeFile(DATA_FILE + '.tmp', JSON.stringify(scores)))
-      .then(() => fs.rename(DATA_FILE + '.tmp', DATA_FILE))
-      .catch((e) => console.error('score write failed', e)));
-}
-
+let verifying = 0;
 const lastPost = new Map(); // ip -> timestamp (basic rate limit)
 
 app.get('/api/scores', (_req, res) => {
-  res.json(scores.slice(0, 10));
+  res.json(board.top());
 });
 
-app.post('/api/scores', (req, res) => {
+app.post('/api/scores', async (req, res) => {
   const now = Date.now();
   const ip = req.ip || 'unknown';
   if (now - (lastPost.get(ip) || 0) < 3000) return res.status(429).json({ error: 'slow down' });
   lastPost.set(ip, now);
 
-  let { name, score } = req.body || {};
-  name = String(name || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || 'Rider';
-  score = Math.floor(Number(score));
-  if (!Number.isFinite(score) || score < 1 || score > 1_000_000) return res.status(400).json({ error: 'bad score' });
+  const { name: submittedName = '', score, replay } = req.body ?? {};
+  if (typeof submittedName !== 'string') return res.status(400).json({ error: 'bad name' });
+  const name = submittedName.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || 'Rider';
+  if (!Number.isSafeInteger(score) || score < 1 || score > 1_000_000) return res.status(400).json({ error: 'bad score' });
 
-  const entry = { name, score, at: now };
-  scores.push(entry);
-  scores.sort((a, b) => b.score - a.score);
-  scores = scores.slice(0, MAX_SCORES);
-  persist();
-  res.json({ rank: scores.indexOf(entry) + 1, top: scores.slice(0, 10) });
+  if (verifying >= 4) return res.status(503).json({ error: 'leaderboard busy' });
+  verifying++;
+  try {
+    const verified = await verifyRun(replay);
+    if (verified === null || verified !== score) return res.status(400).json({ error: 'run could not be verified' });
+    const runId = createHash('sha256').update(JSON.stringify([replay.seed, replay.ticks, replay.changes])).digest('hex');
+    res.json(await board.submit({ name, score: verified, at: now, runId }));
+  } catch (error) {
+    console.error('Score write failed', error);
+    res.status(503).json({ error: 'score storage unavailable' });
+  } finally {
+    verifying--;
+  }
 });
 
 app.get('/healthz', (_req, res) => res.send('ok'));
@@ -69,6 +65,6 @@ setInterval(() => { // keep the rate-limit map small
   for (const [k, t] of lastPost) if (t < cutoff) lastPost.delete(k);
 }, 60_000).unref();
 
-app.listen(PORT, HOST, () => {
-  console.log(`Snowburst running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+const server = app.listen(PORT, HOST, () => {
+  console.log(`Snowburst running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${server.address().port}`);
 });

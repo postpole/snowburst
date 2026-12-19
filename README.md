@@ -57,6 +57,10 @@ jump for a multiplier. Land mid-rotation and you bail.
 - `public/js/mountains.js`, `particles.js`, `audio.js`: parallax ranges, spray and snowfall, and procedural WebAudio.
 - Adaptive resolution drops the pixel ratio automatically on slower GPUs.
 
+The shared leaderboard verifies each submitted run by replaying its course seed and controls at 60 physics steps per second. Existing saved scores are preserved. GitHub Pages uses a separate leaderboard on the current device. Shared submissions support up to four hours of simulation and a 1 MB JSON request.
+
+Run `npm test` for the simulation and storage regressions. With Node 20+ and dev dependencies installed, run `npx playwright-core install chromium` followed by `npm run test:browser` for portrait controls, score submission, static hosting, and startup failure checks. Set `CHROME_BIN` to use an existing Chromium executable. The browser checks create a temporary leaderboard.
+
 Add `?debug` to the URL to expose `window.game` for testing.
 
 ## Deploy to AWS Lightsail with Caddy (HTTPS)
@@ -70,7 +74,7 @@ Add `?debug` to the URL to expose `window.game` for testing.
    cd ~/snowburst
    DOMAIN=game.yourdomain.com bash deploy/setup-lightsail.sh
    ```
-   This installs Node 20 and Caddy, sets the app up as a systemd service (`snowburst`) on `127.0.0.1:8080`, and configures
+   This installs Node 24 and Caddy, sets the app up as a systemd service (`snowburst`) on `127.0.0.1:8080`, and configures
    Caddy to reverse-proxy your domain with automatic Let's Encrypt certificates.
 
 Useful commands: `sudo systemctl status snowburst`, `journalctl -u snowburst -f`, `sudo systemctl reload caddy`.

@@ -1,3 +1,7 @@
+import { parseScores, rankScore } from './leaderboard.js';
+import { FrameClock } from './timing.js';
+import { Run, INTRO_TICKS } from './run.js';
+import { recordInput } from './replay.js';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Course } from './course.js';
@@ -104,35 +108,44 @@ function renderScores(list, el) {
   }
 }
 // Static hosting (e.g. GitHub Pages) has no /api: fall back to a per-browser leaderboard.
-let localBoard = false;
 const LOCAL_KEY = 'snowburst.scores';
+const staticBoard = document.documentElement.dataset.board === 'device';
+let localBoard = staticBoard;
+let boardRevision = 0;
+
 function readLocal() {
-  try { const l = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+  return parseScores(localStorage.getItem(LOCAL_KEY) ?? '[]');
 }
-function saveLocal(name, score) {
-  const list = readLocal();
-  const entry = { name, score, at: Date.now() };
-  list.push(entry);
-  list.sort((a, b) => b.score - a.score);
-  const kept = list.slice(0, 50);
-  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(kept)); } catch { /* ignore */ }
-  return { rank: kept.indexOf(entry) + 1 || kept.length + 1, top: kept.slice(0, 10) };
-}
+
 async function loadScores() {
+  const revision = ++boardRevision;
+  const save = ui.form.querySelector('button');
+  save.disabled = true;
   let list;
-  try {
-    const r = await fetch('/api/scores');
-    if (!r.ok) throw new Error('no api');
-    list = await r.json();
-    if (!Array.isArray(list)) throw new Error('no api');
-  } catch {
-    localBoard = true;
-    list = readLocal().slice(0, 10);
+  let device = staticBoard;
+  if (!device) {
+    try {
+      const response = await fetch('api/scores', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Leaderboard unavailable');
+      list = parseScores(await response.text());
+    } catch {
+      device = true;
+    }
   }
-  renderScores(list, ui.scoresMenu);
-  renderScores(list, ui.scoresOver);
+  if (revision !== boardRevision) return;
+  localBoard = device;
+  for (const heading of document.querySelectorAll('.board h3')) {
+    heading.textContent = device ? 'Top runs on this device' : 'Top runs';
+  }
+  try {
+    if (device) list = readLocal().slice(0, 10);
+    renderScores(list, ui.scoresMenu);
+    renderScores(list, ui.scoresOver);
+    save.disabled = lastScore < 1 || Boolean(ui.form.dataset.sent);
+  } catch {
+    for (const el of [ui.scoresMenu, ui.scoresOver]) el.textContent = 'Device leaderboard unavailable.';
+  }
 }
-loadScores();
 
 let popTimer = 0, toastTimer = 0;
 function pop(text, kind = '') {
@@ -169,7 +182,7 @@ function press(k, down) {
   } else input[k] = down;
 }
 window.addEventListener('keydown', (e) => {
-  if (document.activeElement === ui.name) return;
+  if (e.target instanceof Element && e.target.closest('input, button, textarea, select, [contenteditable="true"]')) return;
   if ((e.code === 'Space' || e.code === 'Enter') && state !== 'playing' && state !== 'dying') {
     e.preventDefault(); startRun(); return;
   }
@@ -195,21 +208,28 @@ ui.form.addEventListener('submit', async (e) => {
   ui.form.dataset.sent = '1';
   const name = ui.name.value.trim() || 'Rider';
   try { localStorage.setItem('snowburst.name', name); } catch { /* ignore */ }
-  if (localBoard) {
-    const j = saveLocal(name, lastScore);
-    ui.submitMsg.textContent = `Saved on this device — rank #${j.rank}`;
-    renderScores(j.top, ui.scoresOver); renderScores(j.top, ui.scoresMenu);
-    ui.form.querySelector('button').disabled = true;
-    return;
-  }
+  const revision = boardRevision;
   try {
-    const r = await fetch('/api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, score: lastScore }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'failed');
-    ui.submitMsg.textContent = `Saved — rank #${j.rank}`;
+    let j;
+    if (localBoard) {
+      j = rankScore(readLocal(), { name, score: lastScore, at: Date.now() });
+      if (j.rank !== null) localStorage.setItem(LOCAL_KEY, JSON.stringify(j.scores));
+    } else {
+      const replay = { seed: course.seed, ticks: run.ticks, changes: inputChanges };
+      const r = await fetch('api/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, score: lastScore, replay }),
+      });
+      j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'failed');
+    }
+    if (revision !== boardRevision) return;
+    ui.submitMsg.textContent = j.rank === null ? 'Outside the top 50' : `Saved${localBoard ? ' on this device' : ''} — rank #${j.rank}`;
     renderScores(j.top, ui.scoresOver); renderScores(j.top, ui.scoresMenu);
     ui.form.querySelector('button').disabled = true;
   } catch (err) {
+    if (revision !== boardRevision) return;
     delete ui.form.dataset.sent;
     ui.submitMsg.textContent = 'Could not save score (' + err.message + ')';
   }
@@ -217,11 +237,11 @@ ui.form.addEventListener('submit', async (e) => {
 
 // ---------------- game state ----------------
 let state = 'menu'; // menu | playing | dying | over
-let deathTimer = 0, deathReason = '', lastScore = 0, hudTimer = 0, shake = 0, time = 0;
-let trickPoints = 0, trickCount = 0, viewT = 0, viewTarget = 0, camZ = 0, runTime = 0;
+let deathTimer = 0, deathReason = '', lastScore = 0, lastDistance = 0, hudTimer = 0, shake = 0, time = 0;
+let run, inputChanges;
+let viewT = 0, viewTarget = 0, camZ = 0;
 
-// near-miss combo state
-let nearLvl = 0, nearTimer = 0, nearMax = 1, nearSum = 0, nearCount = 0, pendingNear = null, nitroS = 0;
+let nitroS = 0;
 let engulfed = false, bury = 0, whiteS = 0, burialS = 0, carryV = 0, carryZ = 0;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 const tmpPos = new THREE.Vector3(), tmpLook = new THREE.Vector3();
@@ -328,12 +348,14 @@ function newWorld() {
   player.reset(0, course);
   avalanche.reset(-46, course);
   spray.clear();
+  course.ensure(400);
   terrain.update(0);
-  trickPoints = 0; trickCount = 0;
-  viewT = 0; viewTarget = 0; camZ = 0; runTime = 0;
+  run = new Run(player, course, avalanche);
+  inputChanges = [];
+  viewT = 0; viewTarget = 0; camZ = 0;
   camInit = false; camSwoop = true; shake = 0; dollyS = 0; // don't glide in from where the last run ended
   engulfed = false; bury = 0; whiteS = 0;
-  endCombo(true); nearCount = 0; pendingNear = null;
+  ui.combo.className = '';
 }
 
 function startRun() {
@@ -343,7 +365,6 @@ function startRun() {
   player.start(course);
   state = 'playing';
   deathReason = '';
-  runTime = 0;
   ui.menu.classList.add('hidden');
   ui.over.classList.add('hidden');
   ui.hud.classList.remove('hidden');
@@ -355,9 +376,11 @@ function startRun() {
 
 function die(reason) {
   if (state !== 'playing') return;
+  lastDistance = run.ended.distance;
+  lastScore = run.ended.score;
   state = 'dying';
   deathReason = reason;
-  endCombo(true); pendingNear = null;
+  ui.combo.className = '';
   deathTimer = 0;
   shake = 1;
   if (player.state === 'crash') { player.endCrash(); player.crashS = null; } // board back on before the tumble
@@ -367,20 +390,17 @@ function die(reason) {
   } else sfx.fall();
 }
 
-function currentScore() { return Math.max(0, Math.floor(player.x)) + trickPoints; }
-
 function showGameOver() {
   state = 'over';
   sfx.mute(true);
   ui.toast.classList.remove('show'); toastTimer = 0;
-  lastScore = currentScore();
   const isBest = lastScore > best;
   if (isBest) { best = lastScore; try { localStorage.setItem('snowburst.best2', best); } catch { /* ignore */ } }
   ui.menuBest.textContent = `Your best: ${best} pts`;
   ui.overTitle.textContent = deathReason === 'caught' ? 'Buried by the snowburst' : 'Lost in the crevasse';
   ui.overSub.textContent = isBest ? 'New personal best!' : `Personal best: ${best} pts`;
   ui.final.textContent = lastScore;
-  ui.finalDetail.textContent = `${Math.max(0, Math.floor(player.x))} m  ·  ${trickCount} trick${trickCount === 1 ? '' : 's'}  ·  ${nearCount} near miss${nearCount === 1 ? '' : 'es'}  (+${trickPoints})`;
+  ui.finalDetail.textContent = `${lastDistance} m  ·  ${run.tricks} trick${run.tricks === 1 ? '' : 's'}  ·  ${run.nearCount} near miss${run.nearCount === 1 ? '' : 'es'}  (+${run.points})`;
   ui.submitMsg.textContent = '';
   delete ui.form.dataset.sent;
   ui.form.querySelector('button').disabled = lastScore < 1;
@@ -415,78 +435,21 @@ function puff(x, y, z, count, power) {
   }
 }
 
-function checkObstacles() {
-  if (player.state !== 'ride') return; // mid-crash: no more collisions
-  for (const o of course.obstacles) {
-    if (o.x < player.x - 3) continue;
-    if (o.x > player.x + 3) break;
-    if (o.hit) continue;
-    // passed it cleanly: how close was it?
-    if (!o.passed && player.x > o.x + o.r * 0.5) {
-      o.passed = true;
-      if (!o.full) {
-        const lateral = Math.abs(player.z - o.z) - o.half - 0.3;
-        const top = (o.base ?? course.surface(o.x)) + o.h;
-        const c = lateral > 0 ? lateral : Math.max(0, player.y - top); // beside it, or skimming over it
-        if (c < NEAR_DIST && (!pendingNear || c < pendingNear.c)) pendingNear = { c, t: pendingNear ? pendingNear.t : 0.12 };
-      }
-    }
-    if (Math.abs(player.x - o.x) < o.r + 0.3 && Math.abs(player.z - o.z) < o.half + 0.3
-      && player.y < (o.base ?? course.surface(o.x)) + o.h - 0.15) {
-      o.hit = true;
-      o.wobble = 1;
-      // straight into a tree or rock: thrown off the board. A glancing blow or a log: just a stumble.
-      const direct = !o.full && Math.abs(player.z - o.z) < o.half * 0.7 + 0.15;
-      if (direct) player.crash(o, course); else player.hit();
-      sfx.hit();
-      shake = Math.max(shake, 0.7);
-      pop('CRASH!', 'bad');
-      endCombo(true);
-      puff(o.x, (o.base ?? player.y) + o.h * 0.6, o.kind === 'log' ? player.z : o.z, 45, 4);
-    }
+function showCombo(ev) {
+  if (ev.near) {
+    const { tier, label, points } = ev.near;
+    ui.comboLabel.textContent = label;
+    ui.comboMult.textContent = `×${run.level}`;
+    ui.comboPts.textContent = `+${points}  ·  combo ${run.comboPoints}`;
+    ui.combo.className = `on lv${run.level}`;
+    void ui.combo.offsetWidth;
+    ui.combo.classList.add('bump');
+    sfx.near(3 - Math.min(3, tier), run.level);
+    if (tier <= 1) shake = Math.max(shake, 0.25);
   }
-}
-
-// ---------------- near misses ----------------
-const NEAR_DIST = 2.2;
-const NEAR_TIERS = [ // [max clearance m, label, base points, combo steps]
-  [0.35, 'INSANE!', 250, 2],
-  [0.8, 'RAZOR CLOSE', 150, 1],
-  [1.4, 'CLOSE CALL', 90, 1],
-  [NEAR_DIST, 'NEAR MISS', 50, 1],
-];
-const COMBO_WINDOW = 3.2;
-
-function registerNear(c) {
-  const tier = NEAR_TIERS.findIndex((t) => c <= t[0]);
-  const [, label, base, steps] = NEAR_TIERS[tier];
-  nearLvl = Math.min(5, nearLvl + steps);
-  nearMax = COMBO_WINDOW + (tier === 0 ? 0.6 : 0);
-  nearTimer = nearMax;
-  const pts = base * nearLvl;
-  trickPoints += pts; nearSum += pts; nearCount++;
-  ui.comboLabel.textContent = label;
-  ui.comboMult.textContent = `×${nearLvl}`;
-  ui.comboPts.textContent = `+${pts}  ·  combo ${nearSum}`;
-  ui.combo.className = `on lv${nearLvl}`;
-  void ui.combo.offsetWidth; ui.combo.classList.add('bump');
-  sfx.near(3 - Math.min(3, tier), nearLvl);
-  if (tier <= 1) shake = Math.max(shake, 0.25);
-}
-
-function endCombo(silent) {
-  if (!silent && nearLvl >= 2) toast(`Near-miss combo <b>+${nearSum}</b>`, 1.6);
-  nearLvl = 0; nearTimer = 0; nearSum = 0;
-  ui.combo.className = '';
-}
-
-function updateNear(dt) {
-  if (pendingNear && (pendingNear.t -= dt) <= 0) { registerNear(pendingNear.c); pendingNear = null; }
-  if (nearLvl > 0) {
-    nearTimer -= dt;
-    ui.comboFill.style.width = `${Math.max(0, nearTimer / nearMax * 100).toFixed(1)}%`;
-    if (nearTimer <= 0) endCombo(false);
-  }
+  if (ev.comboEnded) toast(`Near-miss combo <b>+${ev.comboEnded}</b>`, 1.6);
+  if (run.level) ui.comboFill.style.width = `${100 * run.timer / run.window}%`;
+  else if (ui.combo.className) ui.combo.className = '';
 }
 
 // ---------------- nitro pickups ----------------
@@ -538,12 +501,6 @@ function updatePickups(dt) {
     u.can.rotation.y += dt * 2.5;
     u.ring.rotation.set(Math.PI / 2 + Math.sin(time * 2) * 0.3, time * 1.5, 0);
     u.icon.material.rotation = 0;
-    if (state === 'playing' && Math.abs(player.x - p.x) < 1.3 && Math.abs(player.z - p.z) < 1.2 && player.y < gy + 1.6) {
-      p.taken = true;
-      player.nitro = 3; player.boost = 1;
-      pop('NITRO!', 'good'); sfx.nitro(); shake = Math.max(shake, 0.5);
-      puff(p.x, gy, p.z, 30, 3);
-    }
   }
 }
 
@@ -568,43 +525,32 @@ function handleEvents(ev) {
   if (ev.trickDone) pop(TRICKS[ev.trickDone].name + '!', 'mid');
   if (ev.trickLanded) {
     const list = ev.trickLanded;
-    const base = list.reduce((s, k) => s + TRICKS[k].points, 0);
-    const pts = base * list.length;
-    trickPoints += pts;
-    trickCount += list.length;
+    const pts = ev.trickPoints;
     const names = list.map((k) => TRICKS[k].name).join(' + ');
     pop(`${names}${list.length > 1 ? ` ×${list.length}` : ''}  +${pts}`, 'good');
     sfx.trick(list.length);
   }
-  if (ev.bail) { endCombo(true); pop('BAILED!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.8); }
+  if (ev.bail) { pop('BAILED!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.8); }
   if (ev.clutch) pop('CLUTCH SAVE!', 'mid');
   if (ev.bodyHit) { sfx.hit(); shake = Math.max(shake, 0.35); puff(player.x, player.y + 0.2, player.z, 26, 2.5); }
   if (ev.grab) puff(player.x, player.y + 0.1, player.z, 8, 1.2);
-  if (ev.wallCrash) { pop('WALL!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.6); endCombo(true); puff(player.x, player.y + 0.6, player.z, 30, 3); }
+  if (ev.wallCrash) { pop('WALL!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.6); puff(player.x, player.y + 0.6, player.z, 30, 3); }
   if (ev.scrape && Math.random() < 0.3) puff(player.x, player.y + 0.3, player.z, 3, 1.5);
-  if (ev.fall) die('fall');
-}
-
-// ---------------- engulfed by the avalanche ----------------
-function updateEngulf(dt) {
-  const depth = avalanche.x - player.x; // how far the front has passed the rider
-  if (!engulfed && depth > -0.4) {
-    engulfed = true;
-    player.boost = Math.max(player.boost, 0.5); // adrenaline: always a chance to fight out
-    pop('ENGULFED!', 'bad');
-    sfx.whoosh();
-    shake = Math.max(shake, 0.6);
-  } else if (engulfed && depth < -1.5) {
-    engulfed = false;
-    trickPoints += 250;
-    pop('ESCAPED!  +250', 'good');
-    sfx.trick(2);
+  if (ev.obstacle) {
+    const o = ev.obstacle;
+    o.wobble = 1;
+    sfx.hit(); shake = Math.max(shake, 0.7); pop('CRASH!', 'bad');
+    puff(o.x, course.surface(o.x) + o.h * 0.6, o.full ? player.z : o.z, 45, 4);
   }
-  player.engulfed = engulfed;
-  // buries you slowly enough to fight your way out (~7-9 s from first contact at a steady depth)
-  if (engulfed) bury += dt * (0.11 + Math.max(0, depth) * 0.032) * (player.boosting ? 0.55 : 1);
-  else bury = Math.max(0, bury - dt * 0.5);
-  if (bury >= 1 || depth > 20) die('caught');
+  if (ev.engulf) {
+    pop('ENGULFED!', 'bad'); sfx.whoosh(); shake = Math.max(shake, 0.6);
+  }
+  if (ev.escape) { pop('ESCAPED!  +250', 'good'); sfx.trick(2); }
+  if (ev.pickup) {
+    pop('NITRO!', 'good'); sfx.nitro(); shake = Math.max(shake, 0.5);
+    puff(ev.pickup.x, course.surface(ev.pickup.x) + 0.9, ev.pickup.z, 30, 3);
+  }
+  showCombo(ev);
 }
 
 // ---------------- camera ----------------
@@ -704,46 +650,37 @@ function adaptQuality(raw) {
 
 // ---------------- main loop ----------------
 const INTRO_CAM = { x: 7, y: 2.2, z: 15, look: 0.24, lift: 0.3, fov: 58 };
-const INTRO_SECS = 4; // side view showing the snowburst on your tail, then the camera swings behind
 const clock = new THREE.Clock();
-newWorld();
+const frameClock = new FrameClock();
 
-function frame() {
-  const raw = clock.getDelta();
-  adaptQuality(raw);
-  const dt = Math.min(raw, 1 / 30);
+function simulate(dt) {
   time += dt;
-  const live = state === 'playing' || state === 'dying';
-
   // side-view intro -> chase cam
-  if (state === 'playing') runTime += dt;
-  if (state === 'playing' && viewTarget === 0 && runTime > INTRO_SECS) {
+  if (state === 'playing' && viewTarget === 0 && run.ticks >= INTRO_TICKS) {
     viewTarget = 1;
-    player.steerEnabled = true;
     ui.touch.classList.add('chase');
     toast('Jump <kbd>Space</kbd> · Steer <kbd>←</kbd><kbd>→</kbd> · Boost <kbd>Shift</kbd> · Skim past obstacles for near-miss combos · In the air: <kbd>↓</kbd> drop fast <kbd>Z</kbd> backflip <kbd>X</kbd> frontflip <kbd>C</kbd> 360 <kbd>V</kbd> roll', 6);
   }
   viewT = clamp(viewT + (viewTarget ? dt : -dt) / 1.3, 0, 1);
-  player.boostEnabled = state === 'playing' && viewTarget === 1 && viewT >= 1; // Shift does nothing until the camera is behind the rider
-
-  if (live) {
-    const ev = player.update(dt, state === 'playing' ? input : NOINPUT, course);
-    if (state === 'dying' && ev.wallHit) { sfx.hit(); shake = Math.max(shake, Math.min(0.9, ev.wallHit * 0.08)); }
-    if (state === 'playing') {
-      handleEvents(ev);
-      updateNear(dt);
-      checkObstacles();
-      emitSpray(dt);
-    }
+  if (state === 'playing') {
+    recordInput(inputChanges, run.ticks, input);
+    const ev = run.advance(input);
+    handleEvents(ev);
+    engulfed = player.engulfed;
+    bury = run.bury;
+    if (run.ended) die(run.ended.reason);
+    else emitSpray(dt);
   } else {
-    player.update(dt, NOINPUT, course);
+    const ev = player.update(dt, NOINPUT, course);
+    if (state === 'dying') {
+      avalanche.advance(dt, course, player.x);
+      if (ev.wallHit) { sfx.hit(); shake = Math.max(shake, Math.min(0.9, ev.wallHit * 0.08)); }
+    }
+    engulfed = false;
+    player.engulfed = false;
   }
   input.jumpPressed = false;
   input.trick = null;
-
-  avalanche.update(dt, course, player.x, live, camera.position);
-  if (state === 'playing') updateEngulf(dt);
-  else { engulfed = false; player.engulfed = false; }
   if (state === 'dying') {
     deathTimer += dt;
     if (deathReason === 'caught') {
@@ -762,9 +699,20 @@ function frame() {
     }
     if (deathTimer > (deathReason === 'caught' ? 2.8 : 2.2)) showGameOver();
   }
-  terrain.update(player.x);
+}
+
+function frame() {
+  if (document.hidden) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  const raw = clock.getDelta();
+  adaptQuality(raw);
+  const dt = frameClock.advance(raw, simulate);
   updatePickups(dt);
-  course.prune(player.x - 320);
+  const live = state === 'playing' || state === 'dying';
+  terrain.update(player.x);
+  avalanche.update(dt, course, camera.position);
   animateObstacles(dt);
   spray.update(dt);
 
@@ -806,7 +754,7 @@ function frame() {
   hudTimer -= dt;
   if (state === 'playing' && hudTimer <= 0) {
     hudTimer = 0.08;
-    ui.score.textContent = currentScore();
+    ui.score.textContent = run.score;
     ui.dist.textContent = Math.max(0, Math.floor(player.x));
     ui.speed.textContent = Math.round(player.speed * 3.6);
     ui.lead.textContent = `${Math.max(0, Math.round(lead))} m`;
@@ -832,4 +780,14 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.game = { player, avalanche, get course() { return course; }, input, startRun, snapCam: () => { camInit = false; } };
 }
 
-requestAnimationFrame(() => { ui.loading.classList.add('hidden'); frame(); });
+document.addEventListener('visibilitychange', () => {
+  clock.start();
+  frameClock.reset();
+  Object.assign(input, blankInput());
+});
+
+export function startGame() {
+  loadScores();
+  newWorld();
+  frame();
+}

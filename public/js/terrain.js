@@ -43,6 +43,7 @@ export class Terrain {
   setCourse(course) {
     for (const i of [...this.chunks.keys()]) this._remove(i);
     this.course = course;
+    this.pending = null;
   }
 
   // height of the terrain relative to the run, at distance z across from its centre line
@@ -79,11 +80,33 @@ export class Terrain {
 
   update(px) {
     const i0 = Math.floor((px - 190) / CHUNK), i1 = Math.floor((px + 340) / CHUNK);
-    for (let i = i0; i <= i1; i++) if (!this.chunks.has(i)) this._build(i);
-    for (const i of [...this.chunks.keys()]) if (i < i0 - 1 || i > i1 + 1) this._remove(i);
+    const current = Math.floor(px / CHUNK);
+    // Establish the immediate view before the first render. Stream distant mesh rows
+    // over subsequent frames with a small foreground budget.
+    for (let i = current - 1; i <= current + 1; i++) {
+      if (this.chunks.has(i)) continue;
+      const build = this.pending?.index === i ? this.pending.build : this._build(i);
+      while (!build.next().done) { /* finish the nearby chunk */ }
+      if (this.pending?.index === i) this.pending = null;
+    }
+    const deadline = performance.now() + 2;
+    do {
+      if (!this.pending) {
+        let next = current + 2;
+        while (next <= i1 && this.chunks.has(next)) next++;
+        if (next > i1) {
+          next = current - 2;
+          while (next >= i0 && this.chunks.has(next)) next--;
+          if (next < i0) break;
+        }
+        this.pending = { index: next, build: this._build(next) };
+      }
+      if (this.pending.build.next().done) this.pending = null;
+    } while (performance.now() < deadline);
+    for (const i of this.chunks.keys()) if (i < i0 - 1 || i > i1 + 1) this._remove(i);
   }
 
-  _build(i) {
+  *_build(i) {
     const c = this.course;
     const x0 = i * CHUNK;
     c.ensure(x0 + CHUNK + 40);
@@ -128,6 +151,7 @@ export class Terrain {
         }
         col[idx * 3] = r; col[idx * 3 + 1] = gg; col[idx * 3 + 2] = b;
       }
+      yield;
     }
     const index = [];
     for (let j = 0; j < nz - 1; j++) {

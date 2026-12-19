@@ -45,8 +45,46 @@ void main() {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
-export class Avalanche {
+export class AvalancheFront {
+  constructor() {
+    this.resetFront(-46);
+  }
+
+  resetFront(x) {
+    this.x = x;
+    this.speed = 0;
+    this.elapsed = 0;
+  }
+
+  // target speed: just under what a perfectly tucked rider can sustain on this slope
+  pace(playerX, course) {
+    const s = course.slopeBase(Math.max(0, this.x));
+    const th = Math.atan(s);
+    const net = 9.8 * Math.sin(th) - 0.04 * 9.8 * Math.cos(th);
+    const vt = Math.sqrt(Math.max(0, net) / 0.0034) * Math.cos(th);
+    const diff = course.difficulty(playerX);
+    let target = vt * (0.86 + 0.1 * diff);
+    // it pours along the winding run too, so it loses ground through the turns just like the rider
+    const ts = course.centerSlope(Math.max(0, this.x));
+    target *= Math.pow(1 / (1 + ts * ts), 0.75); // ≈ cos(heading)^1.5
+    const lead = playerX - this.x;
+    if (lead > 42) target += (lead - 42) * 0.3; // never let the rider get comfortable
+    return target;
+  }
+
+  advance(dt, course, playerX) {
+    this.elapsed += dt;
+    let target = this.pace(playerX, course);
+    if (this.elapsed < 3) target *= this.elapsed / 3;
+    this.speed += (target - this.speed) * Math.min(1, dt * 0.8);
+    this.x += this.speed * dt;
+  }
+
+}
+
+export class Avalanche extends AvalancheFront {
   constructor(scene, cloudTex, assets) {
+    super();
     const N = this.N = 1100;
     const base = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
@@ -98,11 +136,11 @@ export class Avalanche {
     }));
     this.t = 0;
 
-    this.x = -40; this.speed = 0; this.elapsed = 0;
+
   }
 
   reset(x, course) {
-    this.x = x; this.speed = 0; this.elapsed = 0;
+    this.resetFront(x);
     for (let i = 0; i < this.N; i++) this._spawn(i, true);
     for (const d of this.d) this._spawnDebris(d, course, true);
   }
@@ -145,32 +183,9 @@ export class Avalanche {
     if (prefill) { const a = rand(0, 1); d.x += d.vx * a * 0.3; d.y += d.vy * a * 0.5; }
   }
 
-  // target speed: just under what a perfectly tucked rider can sustain on this slope
-  pace(playerX, course) {
-    const s = course.slopeBase(Math.max(0, this.x));
-    const th = Math.atan(s);
-    const net = 9.8 * Math.sin(th) - 0.04 * 9.8 * Math.cos(th);
-    const vt = Math.sqrt(Math.max(0, net) / 0.0034) * Math.cos(th);
-    const diff = course.difficulty(playerX);
-    let target = vt * (0.86 + 0.1 * diff);
-    // it pours along the winding run too, so it loses ground through the turns just like the rider
-    const ts = course.centerSlope(Math.max(0, this.x));
-    target *= Math.pow(1 / (1 + ts * ts), 0.75); // ≈ cos(heading)^1.5
-    const lead = playerX - this.x;
-    if (lead > 42) target += (lead - 42) * 0.3; // never let the rider get comfortable
-    return target;
-  }
-
   setNearFade(a, b) { this.mat.uniforms.uNear.value.set(a, b); }
 
-  update(dt, course, playerX, running, camPos) {
-    if (running) {
-      this.elapsed += dt;
-      let target = this.pace(playerX, course);
-      if (this.elapsed < 3) target *= this.elapsed / 3;
-      this.speed += (target - this.speed) * Math.min(1, dt * 0.8);
-      this.x += this.speed * dt;
-    }
+  update(dt, course, camPos) {
     const drift = Math.max(this.speed, 14);
     const p = this.p, off = this.offsets, par = this.params;
     for (let i = 0; i < this.N; i++) {

@@ -55,6 +55,7 @@ export class Player {
     this.root = new THREE.Group();
     this.rig = new THREE.Group();
     this.root.add(this.rig);
+    if (!scene) { this.reset(0, null); return; }
     scene.add(this.root);
 
     const jacket = new THREE.MeshPhysicalMaterial({ color: 0xc8341c, roughness: 0.72, sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xff9a7a) });
@@ -311,7 +312,7 @@ export class Player {
       this.tumbleX += dt * 2.2 * spin;
     }
 
-    this._pose(dt);
+    if (this.scene) this._pose(dt);
     return ev;
   }
 
@@ -493,7 +494,7 @@ export class Player {
   // =====================================================================================
   crash(obstacle, course) {
     if (this.state !== 'ride') return;
-    const side = Math.sign(this.z - obstacle.z) || (Math.random() < 0.5 ? -1 : 1);
+    const side = Math.sign(this.z - obstacle.z) || 1;
     const v = Math.max(4, this.speed);
     this.state = 'crash';
     this.trick = null; this.combo = []; this.stumble = 0;
@@ -552,7 +553,7 @@ export class Player {
           this.crashS = null;
           this.endCrash();
           ev.recovered = true;
-          this._pose(dt);
+          if (this.scene) this._pose(dt);
           return;
         }
         break;
@@ -561,7 +562,7 @@ export class Player {
     this.y = course.surface(this.x);
     const e = 0.25; // slope under the rider, so the board lies along the snow, not into it
     C.th = Math.atan((course.surface(this.x - e) - course.surface(this.x + e)) / (2 * e));
-    this._poseCrash(dt);
+    if (this.scene) this._poseCrash(dt);
   }
 
   _poseCrash(dt) {

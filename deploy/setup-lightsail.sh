@@ -5,8 +5,8 @@ set -euo pipefail
 : "${DOMAIN:?set DOMAIN=your.domain}"
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Node.js 20 LTS
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Node.js 24 LTS
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # Caddy
@@ -17,7 +17,8 @@ sudo apt-get update && sudo apt-get install -y caddy
 
 # App
 cd "$APP_DIR"
-npm ci --omit=dev || npm install --omit=dev
+npm ci --omit=dev
+npm test
 mkdir -p data
 sed "s#/home/ubuntu/snowburst#$APP_DIR#; s#User=ubuntu#User=$USER#" deploy/snowburst.service | sudo tee /etc/systemd/system/snowburst.service >/dev/null
 sudo systemctl daemon-reload
