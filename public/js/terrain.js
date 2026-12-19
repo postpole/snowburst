@@ -2,9 +2,14 @@
 import * as THREE from 'three';
 import { fbm2, noise2, smoothstep, clamp, mulberry32 } from './noise.js';
 import { TRACK_HALF } from './course.js';
+import { Ribbons } from './ribbons.js';
 
 export const CHUNK = 60;
 const DX = 0.5;
+const POLE_STEP = 7;
+const POLE_CLEARANCE = POLE_STEP / 2;
+const POLE_HEIGHT = 1.5;
+const RIBBON_HEIGHT = 0.98;
 // Cross-section rows, in "nominal" metres from the centre line: ±7 is the run's edge. Rows inside
 // the run are squeezed to its actual width; rows outside keep their spacing beyond the edge, with
 // extra rows just past it so canyon walls come out crisp.
@@ -33,11 +38,10 @@ export class Terrain {
       vertexColors: true,
     });
     // slalom-style marker poles along both edges of the run, so bends read from a distance
-    this.poleGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6).translate(0, 0.75, 0);
-    this.poleMat = [
-      new THREE.MeshStandardMaterial({ color: 0xe8432e, roughness: 0.5 }),
-      new THREE.MeshStandardMaterial({ color: 0x2e6fe8, roughness: 0.5 }),
-    ];
+    this.poleGeo = new THREE.CylinderGeometry(0.035, 0.035, POLE_HEIGHT, 6).translate(0, POLE_HEIGHT / 2, 0);
+    this.poleMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+    this.ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe8432e, side: THREE.DoubleSide, roughness: 0.9 });
+    this.ribbonSway = 0;
   }
 
   setCourse(course) {
@@ -104,6 +108,15 @@ export class Terrain {
       if (this.pending.build.next().done) this.pending = null;
     } while (performance.now() < deadline);
     for (const i of this.chunks.keys()) if (i < i0 - 1 || i > i1 + 1) this._remove(i);
+  }
+
+  updateRibbons(dt, time, windX, windZ) {
+    // Crosswind drag grows with the square of its speed. Tension limits the
+    // bend and the fabric settles toward it instead of snapping with each gust.
+    const bend = clamp(windZ * Math.abs(windZ) * 0.16, -0.8, 0.8);
+    this.ribbonSway = THREE.MathUtils.damp(this.ribbonSway, bend, 4, dt);
+    const speed = Math.hypot(windX, windZ);
+    for (const { ribbons } of this.chunks.values()) ribbons?.update(time, speed, this.ribbonSway);
   }
 
   *_build(i) {
@@ -230,26 +243,42 @@ export class Terrain {
       group.add(inst);
     }
 
-    // ---------- edge marker poles ----------
+    // ---------- edge marker poles and ribbons ----------
     const poles = [[], []];
-    for (let x = Math.ceil(x0 / 7) * 7; x < x0 + CHUNK; x += 7) {
-      if (x < 100 || c.gapAt(x) || c.gapAt(x - 1) || c.gapAt(x + 1) || c.canyon(x) > 0.2) continue;
-      const cz = c.center(x), turn = Math.abs(c.centerSlope(x)), hw = c.halfWidth(x);
-      if (turn < 0.04 && Math.round(x / 7) % 3) continue; // sparse on straights, dense through bends
-      for (const side of [-1, 1]) {
-        const z = cz + side * (hw + 1.6);
-        poles[side < 0 ? 0 : 1].push([x, z, this.heightAt(x, z) - 0.1]);
+    const spans = [];
+    const end = x0 + CHUNK;
+    let previous = null;
+    // Look ahead for the next pole even if it belongs to the following chunk.
+    // Each span belongs to the chunk that contains its first pole.
+    for (let x = Math.ceil(x0 / POLE_STEP) * POLE_STEP; x < end + 3 * POLE_STEP; x += POLE_STEP) {
+      if (x < 100 || [x - POLE_CLEARANCE, x, x + POLE_CLEARANCE].some(at => c.gapAt(at) || c.canyon(at) > 0.2)) {
+        previous = null;
+        if (x >= end) break;
+        continue;
       }
+      const cz = c.center(x), turn = Math.abs(c.centerSlope(x)), hw = c.halfWidth(x);
+      if (turn < 0.04 && Math.round(x / POLE_STEP) % 3) continue; // sparse on straights, dense through bends
+      const anchors = [-1, 1].map((side, n) => {
+        const z = cz + side * (hw + 1.6);
+        const y = this.heightAt(x, z) - 0.1;
+        if (x < end) poles[n].push([x, z, y]);
+        return new THREE.Vector3(x, y + RIBBON_HEIGHT, z);
+      });
+      if (previous) anchors.forEach((to, n) => spans.push({ from: previous[n], to }));
+      if (x >= end) break;
+      previous = anchors;
     }
-    poles.forEach((list, n) => {
+    poles.forEach(list => {
       if (!list.length) return;
-      const inst = new THREE.InstancedMesh(this.poleGeo, this.poleMat[n], list.length);
+      const inst = new THREE.InstancedMesh(this.poleGeo, this.poleMat, list.length);
       _q.identity(); _s.set(1, 1, 1);
       list.forEach(([x, z, y], k) => inst.setMatrixAt(k, _m.compose(_p.set(x, y, z), _q, _s)));
       inst.castShadow = true;
       inst.computeBoundingSphere();
       group.add(inst);
     });
+    const ribbons = spans.length ? new Ribbons(spans, this.ribbonMat) : null;
+    if (ribbons) group.add(ribbons);
 
     // ---------- on-track obstacles ----------
     for (const o of c.obstacles) {
@@ -278,7 +307,7 @@ export class Terrain {
     }
 
     this.scene.add(group);
-    this.chunks.set(i, { group, geo });
+    this.chunks.set(i, { group, geo, ribbons });
   }
 
   _remove(i) {
@@ -286,6 +315,7 @@ export class Terrain {
     if (!ch) return;
     this.scene.remove(ch.group);
     ch.geo.dispose();
+    ch.ribbons?.geometry.dispose();
     ch.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
     this.chunks.delete(i);
   }

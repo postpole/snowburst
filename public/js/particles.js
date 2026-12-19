@@ -121,18 +121,19 @@ export class Snowfall {
     this.t = 0;
   }
 
-  update(dt, cam, wind) {
+  update(dt, cam, windX, windZ) {
     this.t += dt;
     const p = this.attr.array, b = this.box;
     for (let i = 0; i < this.count; i++) {
       const j = i * 3;
-      p[j] += (wind + Math.sin(this.t + i) * 0.6) * dt;
+      p[j] += (windX + Math.sin(this.t + i) * 0.6) * dt;
       p[j + 1] -= this.speed[i] * dt;
-      p[j + 2] += Math.cos(this.t * 0.7 + i) * 0.3 * dt;
+      p[j + 2] += (windZ + Math.cos(this.t * 0.7 + i) * 0.3) * dt;
       // wrap relative to the camera
-      const rx = p[j] - cam.x, ry = p[j + 1] - cam.y;
+      const rx = p[j] - cam.x, ry = p[j + 1] - cam.y, rz = p[j + 2] - cam.z;
       if (rx > b.x / 2) p[j] -= b.x; else if (rx < -b.x / 2) p[j] += b.x;
       if (ry > b.y / 2) p[j + 1] -= b.y; else if (ry < -b.y / 2) p[j + 1] += b.y;
+      if (rz > b.z / 2) p[j + 2] -= b.z; else if (rz < -b.z / 2) p[j + 2] += b.z;
     }
     this.attr.needsUpdate = true;
   }

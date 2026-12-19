@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Scene, Vector3 } from 'three';
 import { openScoreStore } from '../score-store.js';
 import { FrameClock } from '../public/js/timing.js';
 import { Course } from '../public/js/course.js';
+import { makeAssets } from '../public/js/assets.js';
+import { CHUNK, Terrain } from '../public/js/terrain.js';
 import { Player } from '../public/js/player.js';
 import { AvalancheFront } from '../public/js/avalanche.js';
 import { Run } from '../public/js/run.js';
@@ -74,6 +77,32 @@ test('pruned course history matches unpruned geometry and hazards', () => {
   assert.ok(course.bends.length < 50 && course.zones.length < 80);
   const upcoming = reference.obstacles.filter(o => o.x >= course.obstacles[0].x && o.x < course.genX - 1);
   assert.deepEqual(course.obstacles.filter(o => o.x < course.genX - 1), upcoming);
+});
+
+test('wind moves a ribbon across a chunk boundary without moving its pole attachments', () => {
+  const terrain = new Terrain(new Scene(), makeAssets(), { snowColor: null, snowNormal: null, snowRough: null });
+  const course = new Course(193);
+  terrain.setCourse(course);
+  terrain.update(165);
+
+  const boundary = 2 * CHUNK;
+  const { ribbons } = terrain.chunks.get(1);
+  const { from, to } = ribbons.spans[0];
+  assert.ok(from.x < boundary && to.x >= boundary);
+  assert.deepEqual(to.toArray(), terrain.chunks.get(2).ribbons.spans[0].from.toArray());
+  assert.ok(from.z < course.center(from.x) && to.z < course.center(to.x));
+
+  const positions = ribbons.geometry.attributes.position;
+  const spanVertices = positions.count / ribbons.spans.length;
+  const vertexAt = index => new Vector3().fromBufferAttribute(positions, index).toArray();
+  const attachments = [0, 1, spanVertices - 2, spanVertices - 1];
+  const before = attachments.map(vertexAt);
+  const center = 2 * Math.floor(spanVertices / 4);
+  const stillZ = positions.getZ(center);
+  terrain.updateRibbons(0.25, 1, 4, 2);
+
+  assert.deepEqual(attachments.map(vertexAt), before);
+  assert.ok(positions.getZ(center) > stillZ + 0.1);
 });
 
 test('replay reproduces a completed run and rejects unfinished runs', async () => {

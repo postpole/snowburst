@@ -724,7 +724,10 @@ function frame() {
   // world that follows the camera
   sky.position.copy(camera.position);
   mountains.update(camera.position);
-  snowfall.update(dt, camera.position, 3 + player.speed * 0.15);
+  const windX = 3 + 1.4 * Math.sin(time * 1.25) + 0.7 * Math.sin(time * 3.1);
+  const windZ = 1.5 * Math.sin(time * 0.8) + 0.55 * Math.sin(time * 2.2);
+  snowfall.update(dt, camera.position, windX + player.speed * 0.15, windZ);
+  terrain.updateRibbons(dt, time, windX, windZ);
   const fx = player.x + 6 + e * 18;
   sun.position.set(fx + sunDir.x * 120, player.y - e * 5 + sunDir.y * 120, player.z + sunDir.z * 120);
   sun.target.position.set(fx, player.y - e * 5, player.z);
