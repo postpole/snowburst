@@ -20,7 +20,7 @@ Each run opens with a 4-second **side view** from just downhill of the rider, wi
 slope. Then the camera swings round **behind the rider** (chase cam). The run is clear until the swing finishes.
 Every game builds a brand-new random course with its own mix of rocks and trees, obstacle sizes, spacing and crevasse frequency.
 Patterns include gates, slaloms, clusters, scattered hazards and logs. Rocks and pines then come at you across the run, often in gates with one gap you must
-steer through, plus logs and crevasses to jump.
+steer through, plus logs and crevasses to jump. The chase camera looks farther ahead as you gain speed.
 
 If the snowburst catches you, you are **engulfed**, not dead. The screen whites out but you can still faintly see the rider and the
 run, and a bury meter starts filling. Hold **Shift** (BOOST on touch) to fight out: you get an emergency boost top-up the moment you

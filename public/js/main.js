@@ -1,5 +1,5 @@
 import { parseScores, rankScore } from './leaderboard.js';
-import { FrameClock } from './timing.js';
+import { FrameClock, RenderPose } from './timing.js';
 import { Run, INTRO_TICKS } from './run.js';
 import { recordInput } from './replay.js';
 import * as THREE from 'three';
@@ -66,6 +66,7 @@ const tex = makeTextures();
 const assets = makeAssets();
 const terrain = new Terrain(scene, assets, tex);
 const player = new Player(scene);
+const riderPose = new RenderPose(player.root);
 const avalanche = new Avalanche(scene, tex.cloud, assets);
 const spray = new ParticlePool(scene, 1800, tex.flake);
 const snowfall = new Snowfall(scene, tex.flake);
@@ -240,6 +241,7 @@ let state = 'menu'; // menu | playing | dying | over
 let deathTimer = 0, deathReason = '', lastScore = 0, lastDistance = 0, hudTimer = 0, shake = 0, time = 0;
 let run, inputChanges;
 let viewT = 0, viewTarget = 0, camZ = 0;
+let previousView = 0, previousVx = 0, previousFront = 0;
 
 let nitroS = 0;
 let engulfed = false, bury = 0, whiteS = 0, burialS = 0, carryV = 0, carryZ = 0;
@@ -353,6 +355,7 @@ function newWorld() {
   run = new Run(player, course, avalanche);
   inputChanges = [];
   viewT = 0; viewTarget = 0; camZ = 0;
+  captureRider();
   camInit = false; camSwoop = true; shake = 0; dollyS = 0; // don't glide in from where the last run ended
   engulfed = false; bury = 0; whiteS = 0;
   ui.combo.className = '';
@@ -554,52 +557,59 @@ function handleEvents(ev) {
 }
 
 // ---------------- camera ----------------
-function updateCamera(dt, danger) {
+function updateCamera(dt, danger, alpha, frontX, renderTime) {
   const live = state === 'playing' || state === 'dying';
-  const e = smoothstep(0, 1, viewT);
+  const { x, y, z } = player.root.position;
+  const vx = THREE.MathUtils.lerp(previousVx, player.vx, alpha);
+  const e = smoothstep(0, 1, THREE.MathUtils.lerp(previousView, viewT, alpha));
   const falling = deathReason === 'fall' && state === 'dying';
-  const groundY = falling ? Math.max(player.y, course.surface(player.x) - 9) : player.y;
+  const groundY = falling ? Math.max(y, course.surface(x) - 9) : y;
 
   if (state === 'menu') {
-    const cx = player.x - 24;
+    const cx = x - 24;
     tmpPos.set(cx, course.surface(cx) + 4, 42);
     tmpLook.set(cx, course.surface(cx) + 3.5, 0);
     camera.fov = 42;
   } else {
     // side-view framing
-    const ahead = clamp(player.vx * 0.12, 1, 3.5);
+    const ahead = clamp(vx * 0.12, 1, 3.5);
     const dF = danger;
     sOff.set(ahead - dF * 9, 2.6 + dF * 3.5 - ahead * 0.2, 15 + dF * 12);
     let introLook = null;
     if (state === 'playing' || state === 'dying') { // side end of the swing: the intro framing
       // opening shot: side-on from just downhill of the rider, looking back up the slope so the
       // snowburst looms behind them
-      const span = clamp(player.x - avalanche.x, 12, 70);
-      const avY = course.surface(avalanche.x);
+      const span = clamp(x - frontX, 12, 70);
+      const avY = course.surface(frontX);
       sOff.set(INTRO_CAM.x, INTRO_CAM.y, INTRO_CAM.z);
-      introLook = [player.x - span * INTRO_CAM.look, groundY + (avY - groundY) * INTRO_CAM.lift + 2.5];
+      introLook = [x - span * INTRO_CAM.look, groundY + (avY - groundY) * INTRO_CAM.lift + 2.5];
     }
     // chase-cam framing (behind the rider, looking downhill)
-    const dist = 7.2 - danger * 3;
-    const behindGround = course.surface(player.x - dist) - groundY;
-    const cY = Math.max(2.2, behindGround + 2.0);
-    // orbit between the two around the rider so the camera swings round smoothly
-    // the chase cam always faces straight downhill; the rider steers through the bends on screen
-    const pcz = course.center(player.x);
+    const portrait = 1 - smoothstep(0.65, 1.2, camera.aspect);
+    const dist = 7.2 + portrait * 2.1 - danger * 2;
+    const behindGround = course.surface(x - dist) - groundY;
+    const cY = Math.max(2.7, behindGround + 2.7) + portrait * 0.85;
+    // Orbit around the rider during the transition to the chase view.
+    const pcz = course.center(x);
     const aS = Math.atan2(sOff.z, sOff.x), aC = Math.PI;
     const rS = Math.hypot(sOff.x, sOff.z), rC = dist;
     const a = aS + (aC - aS) * e, rr = rS + (rC - rS) * e;
     // follow the rider sideways, but never into a canyon wall behind them
-    const camX = player.x - dist, wallK = course.canyon(camX);
+    const camX = x - dist, wallK = course.canyon(camX);
     const lim = course.halfWidth(camX) + (1 - wallK) * 4 - 0.4, ccz = course.center(camX);
-    const zT = clamp(player.z, ccz - lim, ccz + lim);
+    const zT = clamp(z, ccz - lim, ccz + lim);
     camZ += (zT - camZ) * (1 - Math.exp(-dt * 9)); // keeps up when carving hard across the slope
-    tmpPos.set(player.x + Math.cos(a) * rr, groundY + sOff.y + (cY - sOff.y) * e, pcz + (camZ - pcz) * e + Math.sin(a) * rr);
-    sLook.set(player.x + ahead - dF * 9, groundY + 0.9 - ahead * 0.3 + dF * 1.5, pcz);
+    tmpPos.set(x + Math.cos(a) * rr, groundY + sOff.y + (cY - sOff.y) * e, pcz + (camZ - pcz) * e + Math.sin(a) * rr);
+    sLook.set(x + ahead - dF * 9, groundY + 0.9 - ahead * 0.3 + dF * 1.5, pcz);
     if (introLook) sLook.set(introLook[0], introLook[1], pcz);
-    cLook.set(player.x + 8, groundY - 1.4, camZ + (player.z - camZ) * 0.6);
+    const preview = clamp(vx * 1.7, 18, 68);
+    const aim = 9 + preview * 0.12;
+    const routeZ = course.center(x + preview) - pcz;
+    const turnLead = clamp(routeZ * (dist + aim) / (dist + preview), -6, 6);
+    cLook.set(x + aim, groundY - aim * 0.13, camZ + (z - camZ) * 0.55 + turnLead);
     tmpLook.copy(sLook).lerp(cLook, e);
-    camera.fov = (introLook ? INTRO_CAM.fov : 42) + (64 - (introLook ? INTRO_CAM.fov : 42)) * e + nitroS * 7 * e;
+    const chaseFov = 64 + portrait * 10;
+    camera.fov = (introLook ? INTRO_CAM.fov : 42) + (chaseFov - (introLook ? INTRO_CAM.fov : 42)) * e + nitroS * 7 * e;
 
     // Boost dolly zoom ("vertigo" shot): the camera physically pushes in towards the rider while
     // the lens widens by exactly enough to keep the rider the same size on screen. The rider holds
@@ -609,7 +619,7 @@ function updateCamera(dt, danger) {
     dollyS += (dollyT - dollyS) * (1 - Math.exp(-dt * (dollyT > dollyS ? 1.7 : 1.1)));
     const D = DOLLY_IN * dollyS * e; // only in the chase view
     if (D > 0.001) {
-      _rider.set(player.x, groundY + 0.9, player.z);
+      _rider.set(x, groundY + 0.9, z);
       tmpPos.sub(_rider).multiplyScalar(1 - D).add(_rider); // dolly in along the line to the rider
       const half = THREE.MathUtils.degToRad(camera.fov / 2);
       camera.fov = Math.min(112, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(half) / (1 - D)))); // ...while zooming out
@@ -627,8 +637,13 @@ function updateCamera(dt, danger) {
   const kx = 1 - Math.exp(-dt * (state === 'menu' ? 2 : 14));
   camPos.set(camPos.x + (tmpPos.x - camPos.x) * kx, camPos.y + (tmpPos.y - camPos.y) * k, camPos.z + (tmpPos.z - camPos.z) * k);
   camLook.set(camLook.x + (tmpLook.x - camLook.x) * kx, camLook.y + (tmpLook.y - camLook.y) * k, camLook.z + (tmpLook.z - camLook.z) * k);
-  shake = Math.max(shake * Math.exp(-dt * 3), live ? danger * 0.25 : 0);
-  camera.position.set(camPos.x + (Math.random() - 0.5) * shake * 0.35, camPos.y + (Math.random() - 0.5) * shake * 0.35, camPos.z);
+  shake *= Math.exp(-dt * 5);
+  const rumble = live ? danger * 0.015 : 0;
+  camera.position.set(
+    camPos.x + Math.sin(renderTime * 22) * shake * 0.1,
+    camPos.y + Math.sin(renderTime * 28) * shake * 0.1 + Math.sin(renderTime * 9) * rumble,
+    camPos.z,
+  );
   camera.lookAt(camLook);
   setParticleScale();
   return e;
@@ -653,7 +668,15 @@ const INTRO_CAM = { x: 7, y: 2.2, z: 15, look: 0.24, lift: 0.3, fov: 58 };
 const clock = new THREE.Clock();
 const frameClock = new FrameClock();
 
+function captureRider() {
+  riderPose.capture();
+  previousView = viewT;
+  previousVx = player.vx;
+  previousFront = avalanche.x;
+}
+
 function simulate(dt) {
+  captureRider();
   time += dt;
   // side-view intro -> chase cam
   if (state === 'playing' && viewTarget === 0 && run.ticks >= INTRO_TICKS) {
@@ -712,25 +735,30 @@ function frame() {
   updatePickups(dt);
   const live = state === 'playing' || state === 'dying';
   terrain.update(player.x);
-  avalanche.update(dt, course, camera.position);
   animateObstacles(dt);
   spray.update(dt);
 
+  const alpha = frameClock.alpha;
+  const renderTime = time + frameClock.remainder;
+  riderPose.apply(alpha);
+  const { x, y, z } = player.root.position;
+  const frontX = THREE.MathUtils.lerp(previousFront, avalanche.x, alpha);
   const lead = player.x - avalanche.x;
-  const danger = live ? clamp(1 - (lead - 4) / 36, 0, 1) : 0;
-  const e = updateCamera(dt, danger);
+  const danger = live ? clamp(1 - (x - frontX - 4) / 36, 0, 1) : 0;
+  const e = updateCamera(dt, danger, alpha, frontX, renderTime);
+  avalanche.update(dt, course, camera.position);
   updateStreaks(dt);
 
   // world that follows the camera
   sky.position.copy(camera.position);
   mountains.update(camera.position);
-  const windX = 3 + 1.4 * Math.sin(time * 1.25) + 0.7 * Math.sin(time * 3.1);
-  const windZ = 1.5 * Math.sin(time * 0.8) + 0.55 * Math.sin(time * 2.2);
+  const windX = 3 + 1.4 * Math.sin(renderTime * 1.25) + 0.7 * Math.sin(renderTime * 3.1);
+  const windZ = 1.5 * Math.sin(renderTime * 0.8) + 0.55 * Math.sin(renderTime * 2.2);
   snowfall.update(dt, camera.position, windX + player.speed * 0.15, windZ);
-  terrain.updateRibbons(dt, time, windX, windZ);
-  const fx = player.x + 6 + e * 18;
-  sun.position.set(fx + sunDir.x * 120, player.y - e * 5 + sunDir.y * 120, player.z + sunDir.z * 120);
-  sun.target.position.set(fx, player.y - e * 5, player.z);
+  terrain.updateRibbons(dt, renderTime, windX, windZ);
+  const fx = x + 6 + e * 18;
+  sun.position.set(fx + sunDir.x * 120, y - e * 5 + sunDir.y * 120, z + sunDir.z * 120);
+  sun.target.position.set(fx, y - e * 5, z);
 
   // audio + HUD
   sfx.update(player.speed, player.onGround, danger, live, player.boosting);
@@ -769,6 +797,7 @@ function frame() {
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) ui.toast.classList.remove('show');
 
   renderer.render(scene, camera);
+  riderPose.restore();
   requestAnimationFrame(frame);
 }
 
@@ -786,6 +815,7 @@ if (new URLSearchParams(location.search).has('debug')) {
 document.addEventListener('visibilitychange', () => {
   clock.start();
   frameClock.reset();
+  captureRider();
   Object.assign(input, blankInput());
 });
 

@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Scene, Vector3 } from 'three';
 import { openScoreStore } from '../score-store.js';
-import { FrameClock } from '../public/js/timing.js';
+import { FrameClock, RenderPose } from '../public/js/timing.js';
 import { Course } from '../public/js/course.js';
 import { makeAssets } from '../public/js/assets.js';
 import { CHUNK, Terrain } from '../public/js/terrain.js';
 import { Player } from '../public/js/player.js';
 import { AvalancheFront } from '../public/js/avalanche.js';
-import { Run } from '../public/js/run.js';
+import { Run, STEP } from '../public/js/run.js';
 import { decodeInput, recordInput } from '../public/js/replay.js';
 import { verifyRun } from '../verify-run.js';
 
@@ -61,6 +61,35 @@ test('20 FPS advances a full second in bounded physics steps', () => {
     time += dt;
   });
   assert.ok(Math.abs(time - 1) < 1e-10);
+});
+
+test('rider position and pose move smoothly between physics ticks at 144 Hz', () => {
+  const rider = new Player(new Scene());
+  const pose = new RenderPose(rider.root);
+  const clock = new FrameClock();
+  const speed = 30;
+  let distance = 0, angle = 0, lastDrawn = null;
+  pose.capture();
+
+  for (let frame = 0; frame < 144; frame++) {
+    clock.advance(1 / 144, dt => {
+      pose.capture();
+      distance += speed * dt;
+      angle += dt;
+      rider.root.position.x = distance;
+      rider.rig.rotation.y = angle;
+    });
+    pose.apply(clock.alpha);
+    if (frame >= 3) {
+      const drawn = rider.root.position.x;
+      assert.ok(Math.abs(drawn - lastDrawn - speed / 144) < 1e-10);
+      assert.ok(Math.abs(rider.rig.rotation.y - drawn / speed) < 1e-10);
+    }
+    lastDrawn = rider.root.position.x;
+    pose.restore();
+    assert.equal(rider.root.position.x, distance);
+  }
+  assert.ok(Math.abs(distance - 60 * speed * STEP) < 1e-10);
 });
 
 test('pruned course history matches unpruned geometry and hazards', () => {

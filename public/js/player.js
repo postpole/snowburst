@@ -176,6 +176,7 @@ export class Player {
     this.rig.rotation.set(0, 0, 0);
     this.rig.position.set(0, 0, 0);
     this.input = { left: false, right: false, boost: false, brake: false };
+    if (this.scene) this._pose(0);
   }
 
   start(course) {
