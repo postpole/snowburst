@@ -605,7 +605,7 @@ function updateCamera(dt, danger, alpha, frontX, renderTime) {
     const preview = clamp(vx * 1.7, 18, 68);
     const aim = 9 + preview * 0.12;
     const routeZ = course.center(x + preview) - pcz;
-    const turnLead = clamp(routeZ * (dist + aim) / (dist + preview), -6, 6);
+    const turnLead = clamp(routeZ * (dist + aim) / (dist + preview), -6, 6) * 0.6;
     cLook.set(x + aim, groundY - aim * 0.13, camZ + (z - camZ) * 0.55 + turnLead);
     tmpLook.copy(sLook).lerp(cLook, e);
     const chaseFov = 64 + portrait * 10;
