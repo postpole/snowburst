@@ -30,6 +30,8 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       - run: npm run test:browser
       - run: bash deploy/build-pages.sh
+        env:
+          LEADERBOARD_API_URL: ${{ vars.LEADERBOARD_API_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

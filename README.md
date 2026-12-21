@@ -21,7 +21,7 @@ slope. Then the camera swings round **behind the rider** (chase cam). The run is
 Every game builds a brand-new random course with its own mix of rocks and trees, obstacle sizes, spacing and crevasse frequency.
 Patterns include gates, slaloms, clusters, scattered hazards and logs. Rocks and pines then come at you across the run, often in gates with one gap you must
 steer through, plus logs and crevasses to jump. The chase camera looks farther ahead as you gain speed.
-Sustained high speed straightens newly generated canyons and gives jumps a clear landing stretch. Easing off brings back the usual bends in later sections.
+Sustained high speed straightens newly generated canyons, with short, gentle bends on some approaches. Easing off brings back the usual curves in later sections. Hurdle spacing stays the same at any speed.
 
 If the snowburst catches you, you are **engulfed**, not dead. The screen whites out but you can still faintly see the rider and the
 run, and a bury meter starts filling. Hold **Shift** (BOOST on touch) to fight out: you get an emergency boost top-up the moment you
@@ -58,7 +58,9 @@ jump for a multiplier. Land mid-rotation and you bail.
 - `public/js/mountains.js`, `particles.js`, `audio.js`: parallax ranges, spray and snowfall, and procedural WebAudio.
 - Adaptive resolution drops the pixel ratio automatically on slower GPUs.
 
-The shared leaderboard verifies each submitted run by replaying its course seed and controls at 60 physics steps per second. Existing saved scores are preserved. GitHub Pages uses a separate leaderboard on the current device. Shared submissions support up to four hours of simulation and a 1 MB JSON request.
+The global leaderboard verifies submitted runs by replaying the seed and controls at 60 physics steps per second. It displays the top 10 of the top 50 saved ranks and shows mean score and distance across all verified submissions with recorded distance, including runs outside the top 50. Each replay counts once. Legacy scores keep their ranks. Shared submissions support up to four hours of simulation and a 1 MB JSON request.
+
+To share the leaderboard with GitHub Pages, deploy the Express app to a public HTTPS server with a persistent score file. Set the GitHub Actions repository variable `LEADERBOARD_API_URL` to the server's full score endpoint (for example, `https://game.example.com/api/scores`) and rebuild Pages. The score API accepts requests from `https://postpole.github.io` by default. Set `LEADERBOARD_WEB_ORIGIN` on the server when serving Pages from another origin. A Pages build without the variable uses a device leaderboard.
 
 Run `npm test` for the simulation and storage regressions. With Node 20+ and dev dependencies installed, run `npx playwright-core install chromium` followed by `npm run test:browser` for portrait controls, score submission, static hosting, and startup failure checks. Set `CHROME_BIN` to use an existing Chromium executable. The browser checks create a temporary leaderboard.
 

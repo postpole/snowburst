@@ -11,8 +11,15 @@ const temp = await mkdtemp(path.join(tmpdir(), 'snowburst-browser-'));
 const file = path.join(temp, 'scores.json');
 let browser, api, site;
 try {
+  const app = express();
+  app.use('/snowburst', express.static(path.join(temp, 'site')));
+  app.use('/global', express.static(path.join(temp, 'global')));
+  site = app.listen(0, '127.0.0.1');
+  await once(site, 'listening');
+  const pagesOrigin = `http://127.0.0.1:${site.address().port}`;
+  const pagesUrl = pagesOrigin + '/snowburst/';
   api = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SCORE_FILE: file },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SCORE_FILE: file, LEADERBOARD_WEB_ORIGIN: pagesOrigin },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const startup = await Promise.race([
@@ -20,12 +27,12 @@ try {
     once(api, 'exit').then(([code]) => { throw new Error(`Server exited (${code})`); }),
   ]);
   const url = String(startup[0]).match(/http:\/\/[^\s]+/)[0];
-  execFileSync('bash', ['deploy/build-pages.sh', path.join(temp, 'site')]);
-  const app = express();
-  app.use('/snowburst', express.static(path.join(temp, 'site')));
-  site = app.listen(0, '127.0.0.1');
-  await once(site, 'listening');
-  const pagesUrl = `http://127.0.0.1:${site.address().port}/snowburst/`;
+  execFileSync('bash', ['deploy/build-pages.sh', path.join(temp, 'site')], {
+    env: { ...process.env, LEADERBOARD_API_URL: '' },
+  });
+  execFileSync('bash', ['deploy/build-pages.sh', path.join(temp, 'global')], {
+    env: { ...process.env, LEADERBOARD_API_URL: url + '/api/scores' },
+  });
 
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN,
@@ -34,10 +41,10 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 540 }, hasTouch: true, isMobile: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/api/scores', route => route.abort(), { times: 1 });
+  await page.route(/\/api\/scores\?summary=1$/, route => route.abort(), { times: 1 });
   await page.goto(url + '/?debug');
   await page.locator('#loading').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#menu h3').textContent(), 'Top runs on this device');
+  await page.locator('#menu h3').filter({ hasText: 'Top runs on this device' }).waitFor();
   await page.getByRole('button', { name: 'Start run' }).click();
   for (const width of [560, 390, 320]) {
     await page.setViewportSize({ width, height: 540 });
@@ -61,9 +68,17 @@ try {
   await save.focus();
   await page.keyboard.press('Enter');
   await page.getByText('Saved — rank #1', { exact: true }).waitFor();
-  assert.equal(JSON.parse(await readFile(file, 'utf8'))[0].name, 'Test Rider');
+  const { scores, totals } = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(scores[0].name, 'Test Rider');
+  assert.ok(scores[0].distance > 0);
+  assert.equal(totals.distanceTotal, scores[0].distance);
   assert.deepEqual(errors, []);
   console.log('Passed portrait controls, completed run, keyboard submission, server verification and persistence.');
+
+  await page.goto(pagesOrigin + '/global/');
+  await page.locator('#scores-menu').getByText('Test Rider').waitFor();
+  await page.locator('#menu .board-averages').filter({ hasText: '1 verified run' }).waitFor();
+  assert.equal(await page.locator('#menu h3').textContent(), 'Global leaderboard');
 
   await page.goto(pagesUrl + '?debug');
   await page.locator('#loading').waitFor({ state: 'hidden' });

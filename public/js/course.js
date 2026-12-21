@@ -10,7 +10,8 @@ const snap = (v) => Math.round(v * 2) / 2; // align to the terrain grid (0.5m)
 const BENDS_FROM = 135;
 const ZONES_FROM = 190;          // first narrowing comes after a short warm-up          // the run stays straight while the camera swings in behind the rider
 const TUNNEL_CLEARANCE = 32;
-const FAST_JUMP_RUNOUT = 86;
+const SHORT_BEND_LENGTH = 64;
+const GENTLE_BEND_SLOPE = Math.tan(6 * Math.PI / 180);
 // quintic ease: zero slope AND zero curvature at both ends, so bends flow into straights smoothly
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const easeI = (t) => t * t * t * t * (t * (t - 3) + 2.5); // integral of ease, 0..0.5
@@ -30,6 +31,7 @@ export class Course {
     // the run's centre line winds left and right: a list of bends {x0, x1, c0, c1}
     this.bends = [];
     this.bendX = BENDS_FROM; this.bendC = 0; this.bendSide = this.rand() < 0.5 ? -1 : 1;
+    this.originalBendC = 0;
     this.bendRand = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     this.longStraights = []; this.lastLongStraight = 0;
     // the run's width changes too: wide open slope, narrow chutes and walled canyons.
@@ -93,18 +95,31 @@ export class Course {
       else { deg = 50 + r() * 12; ri = 20 + r() * 6 + (1 - diff) * 5; ro = 20 + r() * 8; hold = 8 + r() * 14; }
       // mostly alternate direction; sometimes two the same way. Drift back if the run has wandered off
       if (r() < 0.68) this.bendSide = -this.bendSide;
-      if (Math.abs(this.bendC) > 45) this.bendSide = -Math.sign(this.bendC);
+      if (Math.abs(this.originalBendC) > 45) this.bendSide = -Math.sign(this.originalBendC);
       const x0 = at + straight, xa = x0 + ri, xb = xa + hold, x1 = xb + ro;
-      // Choose tunnel geometry before publishing a bend. Each fast tunnel
-      // retains its straight approach and exit even if the rider slows down.
+      const originalSlope = this.bendSide * Math.tan(deg * Math.PI / 180);
+      // Keep the fast tunnel straight through its walls. Short bends outside
+      // the tunnel can still ease the rider toward the next section.
       this._zonesTo(x1 + TUNNEL_CLEARANCE);
-      const straightTunnel = this.zones.some((zone, i, zones) =>
-        zone.straight && (zones[i - 1]?.x ?? zone.x) < x1 + TUNNEL_CLEARANCE &&
-        (zones[i + 1]?.x ?? zone.x) > x0 - TUNNEL_CLEARANCE);
-      const S = straightTunnel ? 0 : this.bendSide * Math.tan(deg * Math.PI / 180);
-      const b = { x0, xa, xb, x1, c0: this.bendC, S, deg: straightTunnel ? 0 : Math.round(deg) * this.bendSide };
+      let slope = Math.abs(originalSlope);
+      for (const [i, zone] of this.zones.entries()) {
+        if (!zone.straight) continue;
+        const start = this.zones[i - 1]?.x ?? zone.x;
+        const end = this.zones[i + 1]?.x ?? zone.x;
+        if (start < x1 && end > x0) {
+          slope = 0;
+          break;
+        }
+        if (start < x1 + TUNNEL_CLEARANCE && end > x0 - TUNNEL_CLEARANCE) {
+          slope = x1 - x0 <= SHORT_BEND_LENGTH ? Math.min(slope, GENTLE_BEND_SLOPE) : 0;
+        }
+      }
+      const side = Math.abs(this.bendC) > 45 ? -Math.sign(this.bendC) : this.bendSide;
+      const S = slope === 0 ? 0 : side * slope;
+      const b = { x0, xa, xb, x1, c0: this.bendC, S, originalSlope, deg: Math.round(Math.atan(S) * 180 / Math.PI) };
       this.bends.push(b);
       this.bendC = b.c0 + S * (ri / 2 + hold + ro / 2);
+      this.originalBendC += originalSlope * (ri / 2 + hold + ro / 2);
       this.bendX = x1;
     }
   }
@@ -131,16 +146,23 @@ export class Course {
   }
 
   // dz/dx of the centre line: how hard the run is turning here (tan of its heading)
-  centerSlope(x) {
+  centerSlope(x, original = false) {
     if (x <= BENDS_FROM) return 0;
     const b = this._bendAt(x);
     if (!b || x <= b.x0) return 0;
-    if (x < b.xa) return b.S * ease((x - b.x0) / (b.xa - b.x0));
-    if (x < b.xb) return b.S;
-    return b.S * (1 - ease((x - b.xb) / (b.x1 - b.xb)));
+    const slope = original ? b.originalSlope : b.S;
+    if (x < b.xa) return slope * ease((x - b.x0) / (b.xa - b.x0));
+    if (x < b.xb) return slope;
+    return slope * (1 - ease((x - b.xb) / (b.x1 - b.xb)));
   }
 
-  maxTurn(xa, xb) { let m = 0; for (let x = xa; x <= xb; x += 2) m = Math.max(m, Math.abs(this.centerSlope(x))); return m; }
+  // Use the original course shape for hurdle selection so speed changes the
+  // route around the hurdles without changing their seeded mix or spacing.
+  _originalMaxTurn(xa, xb) {
+    let max = 0;
+    for (let x = xa; x <= xb; x += 2) max = Math.max(max, Math.abs(this.centerSlope(x, true)));
+    return max;
+  }
 
   // ---------- width of the run ----------
   _zonesTo(x) {
@@ -170,8 +192,8 @@ export class Course {
   }
 
   // rideable half-width of the run at x
-  halfWidth(x) {
-    const s = this.centerSlope(x), widen = Math.sqrt(1 + s * s); // keep the true width through turns
+  halfWidth(x, original = false) {
+    const s = this.centerSlope(x, original), widen = Math.sqrt(1 + s * s); // keep the true width through turns
     if (x <= ZONES_FROM) return TRACK_HALF * widen;
     const [a, b, t] = this._zoneAt(x);
     return (a.hw + (b.hw - a.hw) * t) * widen;
@@ -222,10 +244,6 @@ export class Course {
     this.preparedX = xMax;
   }
 
-  _jumpAllowed(x, landing) {
-    return !this.fast || this.maxTurn(x - 12, landing + FAST_JUMP_RUNOUT) < 0.05;
-  }
-
   _obstacle(kind, x, z) {
     const r = this.rand, diff = this.difficulty(x);
     let o;
@@ -243,36 +261,33 @@ export class Course {
     const r = this.rand, st = this.style;
     const x = this.genX;
     const diff = this.difficulty(x);
-    if (x > 150 && r() < st.gapP + diff * 0.12 && this.maxTurn(x, x + LIP + 20) < 0.36 &&
-      this._jumpAllowed(x, x + LIP + 10)) {
+    if (x > 150 && r() < st.gapP + diff * 0.12 && this._originalMaxTurn(x, x + LIP + 20) < 0.36) {
       const w = snap(4 + r() * 2 + diff * 3.5);
       const x0 = snap(x + LIP);
       this.gaps.push({ x0, x1: x0 + w, lip: 1.3 + r() * 0.7 });
       this.genX = x0 + w + 16 + r() * 14 * (1 - diff * 0.5);
-      if (this.fast) this.genX = x0 + w + FAST_JUMP_RUNOUT + 2;
       return;
     }
 
     const group = [];
     const pick = () => (r() < st.rockP ? 'rock' : 'tree');
     const W = TRACK_HALF - 0.5;
-    const hwHere = this.halfWidth(x), inCanyon = this.canyon(x) > 0.3;
+    const hwHere = this.halfWidth(x, true), inCanyon = this.canyon(x) > 0.3;
     const pats = [['log', st.logW], ['gate', st.gateW], ['scatter', st.scatterW], ['slalom', st.slalomW], ['cluster', st.clusterW]];
     let roll = r() * pats.reduce((a, p) => a + p[1], 0), pat = 'scatter';
     for (const [name, w] of pats) { if ((roll -= w) < 0) { pat = name; break; } }
     let len = 6; // how far along the run this pattern stretches
 
     if (pat === 'gate' && hwHere < 5) pat = 'scatter'; // no room to thread a gate in a chute
-    if (!inCanyon && pat === 'log' && !this._jumpAllowed(x, x)) pat = 'scatter';
     if (inCanyon) {
       // inside a canyon: a log to jump, a boulder hugging one wall, or a clear run
       const q = r();
-      if (q < 0.35 && this._jumpAllowed(x, x)) group.push(this._obstacle('log', x, 0));
+      if (q < 0.35) group.push(this._obstacle('log', x, 0));
       else if (q < 0.8) {
         const o = this._obstacle('rock', x, 0);
         const side = r() < 0.5 ? -1 : 1;
         o.r = Math.min(o.r, 0.75); o.half = o.r;
-        o.z += side * (hwHere - o.r - 0.1); // leaves a lane on the other side
+        o.z += side * (this.halfWidth(x) - o.r - 0.1); // leaves a lane on the other side
         o.wall = true;
         group.push(o);
       }
@@ -311,7 +326,7 @@ export class Course {
       const hw = this.halfWidth(o.x);
       if (this.canyon(o.x) > 0.3) return false;
       const c = this.center(o.x), lim = hw - o.half - 0.35;
-      if (lim < 0.6) return false;
+      if (this.halfWidth(o.x, true) - o.half - 0.35 < 0.6) return false;
       const local = (o.z - c) * Math.min(1, (hw - 0.4) / W);
       o.z = c + Math.max(-lim, Math.min(lim, local));
       return true;
@@ -322,7 +337,6 @@ export class Course {
     let spacing = (16 + r() * 18) * (1 - 0.35 * diff) * st.spacing;
     if (r() < 0.1 + diff * 0.12) spacing = 10 + r() * 3;
     this.genX = x + len + spacing;
-    if (this.fast && fitted.some(o => o.full)) this.genX = x + FAST_JUMP_RUNOUT + 2;
 
     // rare nitro canister: only on a straight, with a long clear run ahead to use the burst on
     const NITRO_CLEAR = 85; // metres of straight, hazard-free run after the canister
@@ -330,7 +344,7 @@ export class Course {
     const ls = this.longStraights.find((q) => !q.used && q.x1 - NITRO_CLEAR > this.genX - 20);
     if (ls && x - this.lastPickup > 250 && this.genX + 25 >= ls.x0) {
       const px = Math.max(this.genX - 8, ls.x0 + 12);
-      if (px + NITRO_CLEAR <= ls.x1 && this.maxTurn(px - 10, px + NITRO_CLEAR) < 0.12) {
+      if (px + NITRO_CLEAR <= ls.x1 && this._originalMaxTurn(px - 10, px + NITRO_CLEAR) < 0.12) {
         ls.used = true;
         this.lastPickup = x;
         this.pickups.push({ x: px, z: (r() * 2 - 1) * Math.max(0.5, this.halfWidth(px) * 0.55) + this.center(px), taken: false, mesh: null });

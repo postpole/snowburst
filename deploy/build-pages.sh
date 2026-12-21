@@ -10,5 +10,22 @@ for addon in objects/Sky geometries/RoundedBoxGeometry utils/BufferGeometryUtils
   mkdir -p "$vendor/examples/jsm/$(dirname "$addon")"
   cp "node_modules/three/examples/jsm/$addon.js" "$vendor/examples/jsm/$addon.js"
 done
-sed 's/<html lang="en">/<html lang="en" data-board="device">/' public/index.html > "$out/index.html"
+node --input-type=module - "$out/index.html" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const file = process.argv[2];
+const endpoint = process.env.LEADERBOARD_API_URL;
+let attribute = 'data-board="device"';
+if (endpoint) {
+  const url = new URL(endpoint);
+  const loopback = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((!loopback && url.protocol !== 'https:') || url.username || url.password || url.hash) {
+    throw new Error('LEADERBOARD_API_URL must be an HTTPS endpoint or a local test endpoint');
+  }
+  const escaped = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  attribute = `data-leaderboard-api="${escaped}"`;
+}
+const html = readFileSync(file, 'utf8');
+writeFileSync(file, html.replace('<html lang="en">', `<html lang="en" ${attribute}>`));
+NODE
 touch "$out/.nojekyll"

@@ -1,4 +1,4 @@
-import { parseScores, rankScore } from './leaderboard.js';
+import { parseScores, rankScore, scoreAverages, validateScores } from './leaderboard.js';
 import { FrameClock, RenderPose } from './timing.js';
 import { Run, INTRO_TICKS } from './run.js';
 import { recordInput } from './replay.js';
@@ -103,14 +103,19 @@ function renderScores(list, el) {
   for (const s of list) {
     const li = document.createElement('li');
     const n = document.createElement('span'); n.textContent = s.name;
-    const v = document.createElement('b'); v.textContent = `${s.score} pts`;
+    const v = document.createElement('b');
+    v.textContent = Number.isSafeInteger(s.distance) ? `${s.score} pts · ${s.distance} m` : `${s.score} pts`;
     li.append(n, v);
     el.append(li);
   }
 }
-// Static hosting (e.g. GitHub Pages) has no /api: fall back to a per-browser leaderboard.
 const LOCAL_KEY = 'snowburst.scores';
 const staticBoard = document.documentElement.dataset.board === 'device';
+const sharedEndpoint = document.documentElement.dataset.leaderboardApi;
+const scoresURL = new URL(sharedEndpoint || 'api/scores', document.baseURI);
+const summaryURL = new URL(scoresURL);
+summaryURL.searchParams.set('summary', '1');
+const averageFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 let localBoard = staticBoard;
 let boardRevision = 0;
 
@@ -118,33 +123,62 @@ function readLocal() {
   return parseScores(localStorage.getItem(LOCAL_KEY) ?? '[]');
 }
 
+function deviceAverages(scores) {
+  const totals = { runs: 0, scoreTotal: 0, distanceTotal: 0 };
+  for (const entry of scores) {
+    if (!Number.isSafeInteger(entry.distance) || entry.distance < 0) continue;
+    totals.runs++;
+    totals.scoreTotal += entry.score;
+    totals.distanceTotal += entry.distance;
+  }
+  return scoreAverages(totals);
+}
+
+function renderBoard(top, stats) {
+  renderScores(top, ui.scoresMenu);
+  renderScores(top, ui.scoresOver);
+  const averages = stats.runs
+    ? `Average score ${averageFormat.format(stats.averageScore)} pts · Average distance ${averageFormat.format(stats.averageDistance)} m · ${stats.runs} ${localBoard ? 'saved' : 'verified'} ${stats.runs === 1 ? 'run' : 'runs'}`
+    : localBoard ? 'Averages appear after a run with recorded distance is saved.' : 'Averages appear after the first verified submission.';
+  for (const el of document.querySelectorAll('.board-averages')) el.textContent = averages;
+}
+
 async function loadScores() {
   const revision = ++boardRevision;
   const save = ui.form.querySelector('button');
   save.disabled = true;
-  let list;
+  let board;
   let device = staticBoard;
   if (!device) {
     try {
-      const response = await fetch('api/scores', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      const response = await fetch(summaryURL, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('Leaderboard unavailable');
-      list = parseScores(await response.text());
+      board = await response.json();
+      validateScores(board.top);
     } catch {
-      device = true;
+      board = null;
+      device = !sharedEndpoint;
     }
   }
   if (revision !== boardRevision) return;
   localBoard = device;
   for (const heading of document.querySelectorAll('.board h3')) {
-    heading.textContent = device ? 'Top runs on this device' : 'Top runs';
+    heading.textContent = device ? 'Top runs on this device' : 'Global leaderboard';
   }
   try {
-    if (device) list = readLocal().slice(0, 10);
-    renderScores(list, ui.scoresMenu);
-    renderScores(list, ui.scoresOver);
+    if (device) {
+      const scores = readLocal();
+      board = { top: scores.slice(0, 10), stats: deviceAverages(scores) };
+    }
+    if (!board) throw new Error('Leaderboard unavailable');
+    renderBoard(board.top, board.stats);
     save.disabled = lastScore < 1 || Boolean(ui.form.dataset.sent);
   } catch {
-    for (const el of [ui.scoresMenu, ui.scoresOver]) el.textContent = 'Device leaderboard unavailable.';
+    for (const el of [ui.scoresMenu, ui.scoresOver]) el.replaceChildren();
+    for (const el of document.querySelectorAll('.board-averages')) {
+      el.textContent = device ? 'Device leaderboard unavailable.' : 'Global leaderboard unavailable.';
+    }
+    save.disabled = lastScore < 1 || Boolean(ui.form.dataset.sent);
   }
 }
 
@@ -213,11 +247,12 @@ ui.form.addEventListener('submit', async (e) => {
   try {
     let j;
     if (localBoard) {
-      j = rankScore(readLocal(), { name, score: lastScore, at: Date.now() });
+      j = rankScore(readLocal(), { name, score: lastScore, distance: lastDistance, at: Date.now() });
       if (j.rank !== null) localStorage.setItem(LOCAL_KEY, JSON.stringify(j.scores));
+      j.stats = deviceAverages(j.scores);
     } else {
       const replay = { seed: course.seed, ticks: run.ticks, changes: inputChanges };
-      const r = await fetch('api/scores', {
+      const r = await fetch(scoresURL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, score: lastScore, replay }),
@@ -226,8 +261,10 @@ ui.form.addEventListener('submit', async (e) => {
       if (!r.ok) throw new Error(j.error || 'failed');
     }
     if (revision !== boardRevision) return;
-    ui.submitMsg.textContent = j.rank === null ? 'Outside the top 50' : `Saved${localBoard ? ' on this device' : ''} — rank #${j.rank}`;
-    renderScores(j.top, ui.scoresOver); renderScores(j.top, ui.scoresMenu);
+    ui.submitMsg.textContent = j.rank === null
+      ? localBoard ? 'Outside the top 50' : 'Saved to global averages · outside the top 50'
+      : `Saved${localBoard ? ' on this device' : ''} — rank #${j.rank}`;
+    renderBoard(j.top, j.stats);
     ui.form.querySelector('button').disabled = true;
   } catch (err) {
     if (revision !== boardRevision) return;

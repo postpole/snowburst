@@ -1,9 +1,16 @@
 export function parseScores(json) {
-  const list = JSON.parse(json);
+  return validateScores(JSON.parse(json));
+}
+
+export function validateScores(list) {
   if (!Array.isArray(list) || !list.every(entry => entry && typeof entry.name === 'string' && Number.isSafeInteger(entry.score) && entry.score > 0)) {
     throw new Error('Unreadable leaderboard');
   }
   return list;
+}
+
+export function scoreAverages({ runs, scoreTotal, distanceTotal }) {
+  return { runs, averageScore: runs ? scoreTotal / runs : null, averageDistance: runs ? distanceTotal / runs : null };
 }
 
 export function rankScore(list, entry) {

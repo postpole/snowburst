@@ -26,19 +26,40 @@ test('concurrent scores persist in order and a run below the cutoff is unranked'
   const board = await openScoreStore(file);
   await Promise.all(Array.from({ length: 50 }, (_, i) => board.submit({ name: 'Rider', score: 2 + i })));
   assert.equal((await board.submit({ name: 'Rider', score: 1 })).rank, null);
-  assert.equal(JSON.parse(await readFile(file)).length, 50);
+  assert.equal(JSON.parse(await readFile(file)).scores.length, 50);
   assert.equal((await openScoreStore(file)).top()[0].score, 51);
+});
+
+test('global averages count unique runs below the cutoff and survive migration and restart', async t => {
+  const file = await scoreFile(t);
+  const old = Array.from({ length: 50 }, (_, i) => ({ name: 'Legacy rider', score: 150 - i }));
+  await writeFile(file, JSON.stringify(old));
+  const board = await openScoreStore(file);
+  assert.deepEqual(board.snapshot(), {
+    top: old.slice(0, 10),
+    stats: { runs: 0, averageScore: null, averageDistance: null },
+  });
+
+  const low = { name: 'Rider', score: 20, distance: 10, runId: 'low' };
+  const high = { name: 'Rider', score: 200, distance: 50, runId: 'high' };
+  const [result] = await Promise.all([board.submit(low), board.submit(high), board.submit(low)]);
+  assert.equal(result.rank, null);
+  const reopened = await openScoreStore(file);
+  const expected = { top: [high, ...old.slice(0, 9)], stats: { runs: 2, averageScore: 110, averageDistance: 30 } };
+  assert.deepEqual(reopened.snapshot(), expected);
+  assert.deepEqual(await reopened.submit(low), { rank: null, ...expected });
 });
 
 test('failed writes leave the previous board visible and the queue can retry', async t => {
   const file = await scoreFile(t);
   const board = await openScoreStore(file);
-  const first = { name: 'First', score: 5 };
-  const second = { name: 'Second', score: 6 };
+  const first = { name: 'First', score: 5, distance: 3, runId: 'first' };
+  const second = { name: 'Second', score: 6, distance: 4, runId: 'second' };
   await board.submit(first);
   await mkdir(file + '.tmp');
   await assert.rejects(board.submit(second));
   assert.deepEqual(board.top(), [first]);
+  assert.deepEqual(board.snapshot().stats, { runs: 1, averageScore: 5, averageDistance: 3 });
   assert.deepEqual((await openScoreStore(file)).top(), [first]);
   await rm(file + '.tmp', { recursive: true });
   assert.equal((await board.submit(second)).rank, 1);
@@ -120,25 +141,25 @@ test('fast tunnels stay straight across speed changes and slow tunnels can still
   assert.ok(fastTunnels.length > 0);
   for (const [i, zone] of course.zones.entries()) {
     if (!zone.straight) continue;
-    for (let x = course.zones[i - 1].x - 30; x < course.zones[i + 1].x + 30; x += 1) {
+    for (let x = course.zones[i - 1].x; x < course.zones[i + 1].x; x += 1) {
       assert.equal(course.centerSlope(x), 0);
     }
   }
   assert.ok(course.zones.some(zone => zone.x > 2500 && zone.k === 1 && !zone.straight && course.centerSlope(zone.x) !== 0));
 });
 
-test('fast jumps have a straight landing lane and room before the next obstacle', () => {
-  const course = new Course(23);
-  for (let x = 260; x <= 4200; x += 20) course.prepare(x, true);
-  const jumps = [
-    ...course.gaps.map(gap => [gap.x0, gap.x1]),
-    ...course.obstacles.filter(o => o.full).map(log => [log.x, log.x]),
-  ];
-  assert.ok(jumps.length > 0);
-  for (const [takeoff, landing] of jumps) {
-    assert.ok(course.maxTurn(takeoff, landing + 86) < 0.05);
-    assert.ok(course.obstacles.every(o => o.x <= takeoff || o.x >= landing + 86));
-    assert.ok(course.gaps.every(gap => gap.x0 <= takeoff || gap.x0 >= landing + 86));
+test('speed changes tunnel geometry without changing hurdle selection or spacing', () => {
+  for (const seed of [7, 23, 193, 2026]) {
+    const slow = new Course(seed);
+    const fast = new Course(seed);
+    for (let x = 260; x <= 4200; x += 20) {
+      slow.prepare(x);
+      fast.prepare(x, x > 500 && x < 2800);
+    }
+    const hurdles = course => course.obstacles.map(({ x, kind }) => ({ x, kind }));
+    assert.deepEqual(hurdles(fast), hurdles(slow));
+    assert.deepEqual(fast.gaps, slow.gaps);
+    assert.deepEqual(fast.pickups.map(p => p.x), slow.pickups.map(p => p.x));
   }
 });
 
@@ -183,7 +204,7 @@ test('replay reproduces a completed run and rejects unfinished runs', async () =
   }
   assert.ok(run.ended?.score > 0);
   const replay = { seed: course.seed, changes, ticks: run.ticks };
-  assert.equal(await verifyRun(replay), run.ended.score);
+  assert.deepEqual(await verifyRun(replay), run.ended);
   assert.equal(await verifyRun({ ...replay, ticks: run.ticks - 1 }), null);
   assert.equal(await verifyRun({ ...replay, ticks: run.ticks + 1 }), null);
   player.x += 100;
@@ -207,7 +228,7 @@ test('a boosted run switches to fast generation and its replay verifies', async 
     fast ||= run.fastRoute;
   }
   assert.ok(fast && run.ended);
-  assert.equal(await verifyRun({ seed: course.seed, ticks: run.ticks, changes }), run.ended.score);
+  assert.deepEqual(await verifyRun({ seed: course.seed, ticks: run.ticks, changes }), run.ended);
 });
 
 test('collision clears queued near miss before it can award points', () => {

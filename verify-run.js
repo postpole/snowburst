@@ -23,5 +23,5 @@ export async function verifyRun(replay) {
     run.advance(input);
     if (run.ticks % 600 === 0) await yieldToRequests();
   }
-  return run.ticks === replay.ticks && run.ended ? run.ended.score : null;
+  return run.ticks === replay.ticks && run.ended ? run.ended : null;
 }
