@@ -108,9 +108,44 @@ test('pruned course history matches unpruned geometry and hazards', () => {
   assert.deepEqual(course.obstacles.filter(o => o.x < course.genX - 1), upcoming);
 });
 
+test('fast tunnels stay straight across speed changes and slow tunnels can still curve', () => {
+  const course = new Course(193);
+  course.prepare(500);
+  const opening = [150, 225, 300, 425].map(x => course.center(x));
+  for (let x = 520; x <= 2200; x += 20) course.prepare(x, true);
+  for (let x = 2220; x <= 4200; x += 20) course.prepare(x);
+  assert.deepEqual([150, 225, 300, 425].map(x => course.center(x)), opening);
+
+  const fastTunnels = course.zones.filter(zone => zone.straight);
+  assert.ok(fastTunnels.length > 0);
+  for (const [i, zone] of course.zones.entries()) {
+    if (!zone.straight) continue;
+    for (let x = course.zones[i - 1].x - 30; x < course.zones[i + 1].x + 30; x += 1) {
+      assert.equal(course.centerSlope(x), 0);
+    }
+  }
+  assert.ok(course.zones.some(zone => zone.x > 2500 && zone.k === 1 && !zone.straight && course.centerSlope(zone.x) !== 0));
+});
+
+test('fast jumps have a straight landing lane and room before the next obstacle', () => {
+  const course = new Course(23);
+  for (let x = 260; x <= 4200; x += 20) course.prepare(x, true);
+  const jumps = [
+    ...course.gaps.map(gap => [gap.x0, gap.x1]),
+    ...course.obstacles.filter(o => o.full).map(log => [log.x, log.x]),
+  ];
+  assert.ok(jumps.length > 0);
+  for (const [takeoff, landing] of jumps) {
+    assert.ok(course.maxTurn(takeoff, landing + 86) < 0.05);
+    assert.ok(course.obstacles.every(o => o.x <= takeoff || o.x >= landing + 86));
+    assert.ok(course.gaps.every(gap => gap.x0 <= takeoff || gap.x0 >= landing + 86));
+  }
+});
+
 test('wind moves a ribbon across a chunk boundary without moving its pole attachments', () => {
   const terrain = new Terrain(new Scene(), makeAssets(), { snowColor: null, snowNormal: null, snowRough: null });
   const course = new Course(193);
+  course.prepare(425);
   terrain.setCourse(course);
   terrain.update(165);
 
@@ -154,6 +189,25 @@ test('replay reproduces a completed run and rejects unfinished runs', async () =
   player.x += 100;
   assert.equal(run.ended.score, run.ended.distance + run.points);
   assert.notEqual(run.ended.score, run.score);
+});
+
+test('a boosted run switches to fast generation and its replay verifies', async () => {
+  const course = new Course(68);
+  const player = new Player();
+  player.reset(0, course);
+  player.start(course);
+  const run = new Run(player, course, new AvalancheFront());
+  const changes = [];
+  let fast = false;
+  while (!run.ended && run.ticks < 4000) {
+    const cycle = Math.floor(Math.max(0, run.ticks - 318) / 330);
+    const input = decodeInput(cycle % 2 === 0 ? 4 : 0);
+    recordInput(changes, run.ticks, input);
+    run.advance(input);
+    fast ||= run.fastRoute;
+  }
+  assert.ok(fast && run.ended);
+  assert.equal(await verifyRun({ seed: course.seed, ticks: run.ticks, changes }), run.ended.score);
 });
 
 test('collision clears queued near miss before it can award points', () => {

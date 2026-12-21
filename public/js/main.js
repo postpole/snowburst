@@ -350,9 +350,8 @@ function newWorld() {
   player.reset(0, course);
   avalanche.reset(-46, course);
   spray.clear();
-  course.ensure(400);
-  terrain.update(0);
   run = new Run(player, course, avalanche);
+  terrain.update(0);
   inputChanges = [];
   viewT = 0; viewTarget = 0; camZ = 0;
   captureRider();

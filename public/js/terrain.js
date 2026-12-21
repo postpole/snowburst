@@ -83,11 +83,13 @@ export class Terrain {
   }
 
   update(px) {
-    const i0 = Math.floor((px - 190) / CHUNK), i1 = Math.floor((px + 340) / CHUNK);
+    const i0 = Math.floor((px - 190) / CHUNK);
+    // Allow for the next ribbon pole and its gap clearance beyond the chunk.
+    const i1 = Math.floor((this.course.preparedX - 26) / CHUNK) - 1;
     const current = Math.floor(px / CHUNK);
     // Establish the immediate view before the first render. Stream distant mesh rows
     // over subsequent frames with a small foreground budget.
-    for (let i = current - 1; i <= current + 1; i++) {
+    for (let i = current - 1; i <= Math.min(current + 1, i1); i++) {
       if (this.chunks.has(i)) continue;
       const build = this.pending?.index === i ? this.pending.build : this._build(i);
       while (!build.next().done) { /* finish the nearby chunk */ }
@@ -122,7 +124,6 @@ export class Terrain {
   *_build(i) {
     const c = this.course;
     const x0 = i * CHUNK;
-    c.ensure(x0 + CHUNK + 40);
     const group = new THREE.Group();
 
     // ---------- ground mesh ----------

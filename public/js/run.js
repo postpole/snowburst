@@ -3,6 +3,9 @@ import { TRICKS } from './player.js';
 export const STEP = 1 / 60;
 export const INTRO_TICKS = 240;
 const SWING_TICKS = 78;
+const ROUTE_LOOKAHEAD = 260;
+const FAST_ROUTE_SPEED = 28;
+const SLOW_ROUTE_SPEED = 25;
 const NEAR_TIERS = [
   [0.35, 'INSANE!', 250, 2], [0.8, 'RAZOR CLOSE', 150, 1],
   [1.4, 'CLOSE CALL', 90, 1], [2.2, 'NEAR MISS', 50, 1],
@@ -20,6 +23,9 @@ export class Run {
     this.nearCount = 0;
     this.bury = 0;
     this.ended = null;
+    this.routeSpeed = 0;
+    this.fastRoute = false;
+    course.prepare(player.x + ROUTE_LOOKAHEAD);
     this.resetCombo();
   }
 
@@ -40,7 +46,11 @@ export class Run {
     this.ticks++;
     player.steerEnabled = this.ticks > INTRO_TICKS;
     player.boostEnabled = this.ticks >= INTRO_TICKS + SWING_TICKS;
-    course.ensure(player.x + 400);
+    if (player.onGround || player.state !== 'ride') {
+      this.routeSpeed += (player.speed - this.routeSpeed) * (1 - Math.exp(-STEP * 2));
+      this.fastRoute = this.routeSpeed >= (this.fastRoute ? SLOW_ROUTE_SPEED : FAST_ROUTE_SPEED);
+    }
+    course.prepare(player.x + ROUTE_LOOKAHEAD, this.fastRoute);
     const ev = player.update(STEP, input, course);
     if (ev.trickLanded) {
       ev.trickPoints = ev.trickLanded.reduce((sum, key) => sum + TRICKS[key].points, 0) * ev.trickLanded.length;
