@@ -791,7 +791,7 @@ function frame() {
   sun.position.set(fx + sunDir.x * 120, y - e * 5 + sunDir.y * 120, z + sunDir.z * 120);
   sun.target.position.set(fx, y - e * 5, z);
 
-  runAudio.update(player.speed, state === 'playing' && player.onGround, player.boosting, engulfed ? 1 : danger);
+  runAudio.update(player, state === 'playing', engulfed ? 1 : danger);
 
   // HUD
   nitroS += ((player.nitro > 0 && live ? Math.min(1, player.nitro * 2) : 0) - nitroS) * (1 - Math.exp(-dt * 6));

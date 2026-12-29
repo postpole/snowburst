@@ -1,4 +1,5 @@
 import { loadLoop, playLoop } from './audio-loop.js';
+import { clamp } from './noise.js';
 
 const loopUrls = {
   wind: new URL('../audio/wind-snow.wav', import.meta.url),
@@ -12,6 +13,17 @@ function makeCarveBuffer(context) {
   const noise = buffer.getChannelData(0);
   for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
   return buffer;
+}
+
+function makeBoardLayer(context, source, output, frequency, resonance) {
+  const filter = context.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = frequency;
+  filter.Q.value = resonance;
+  const gain = context.createGain();
+  gain.gain.value = 0;
+  source.connect(filter).connect(gain).connect(output);
+  return { filter, gain };
 }
 
 export class RunAudio {
@@ -33,13 +45,11 @@ export class RunAudio {
       run.carve = context.createBufferSource();
       run.carve.buffer = this.carveBuffer ??= makeCarveBuffer(context);
       run.carve.loop = true;
-      run.filter = context.createBiquadFilter();
-      run.filter.type = 'bandpass';
-      run.filter.frequency.value = 2600;
-      run.filter.Q.value = 0.9;
-      run.carveGain = context.createGain();
-      run.carveGain.gain.value = 0;
-      run.carve.connect(run.filter).connect(run.carveGain).connect(run.output);
+      run.boardPan = context.createStereoPanner?.();
+      run.boardPan?.connect(run.output);
+      const boardOutput = run.boardPan ?? run.output;
+      run.glide = makeBoardLayer(context, run.carve, boardOutput, 3000, 0.9);
+      run.scrape = makeBoardLayer(context, run.carve, boardOutput, 1200, 0.75);
       run.carve.start();
 
       run.engulfGain = context.createGain();
@@ -63,13 +73,26 @@ export class RunAudio {
     if (this.run === run) run[name] = playLoop(this.context, output, loop);
   }
 
-  update(speed, onGround, boosting, proximity) {
+  update(player, riding, proximity) {
     const run = this.run;
-    if (!run?.carveGain) return;
+    if (!run?.glide) return;
     const now = this.context.currentTime;
-    const level = onGround ? 0.7 * Math.min(0.12, speed / 260) * (boosting ? 1.8 : 1) : 0;
-    run.carveGain.gain.setTargetAtTime(level, now, 0.06);
-    run.filter.frequency.setTargetAtTime(boosting ? 1900 : 2600, now, 0.1);
+    const onSnow = riding && player.onGround && player.state === 'ride';
+    const speed = clamp(player.speed / 32, 0, 1);
+    const lean = onSnow ? clamp(player.carve / 0.38, -1, 1) : 0;
+    const turn = onSnow ? clamp(player.turnRate / 2.4, -1, 1) : 0;
+    const edge = Math.abs(lean);
+    const swing = Math.abs(turn);
+
+    // Let the edge scrape build from the turn itself, then hold it with the rider's lean.
+    const glide = onSnow ? speed * (player.boosting ? 0.09 : 0.06) * (1 - 0.35 * edge) : 0;
+    const scrape = speed * (0.15 * edge + 0.16 * swing);
+    run.glide.gain.gain.setTargetAtTime(glide, now, 0.06);
+    run.glide.filter.frequency.setTargetAtTime(2400 + 1000 * speed - (player.boosting ? 500 : 0), now, 0.1);
+    run.scrape.gain.gain.setTargetAtTime(scrape, now, 0.045);
+    run.scrape.filter.frequency.setTargetAtTime(1050 + 700 * edge + 900 * swing, now, 0.065);
+    run.boardPan?.pan.setTargetAtTime(0.36 * lean + 0.18 * turn, now, 0.07);
+
     const engulfLevel = engulfFarLevel + (engulfNearLevel - engulfFarLevel) * proximity ** 2;
     run.engulfGain.gain.setTargetAtTime(engulfLevel, now, 0.14);
   }
