@@ -10,10 +10,30 @@ import { Course } from '../public/js/course.js';
 import { makeAssets } from '../public/js/assets.js';
 import { CHUNK, Terrain } from '../public/js/terrain.js';
 import { Player } from '../public/js/player.js';
+import { landingLevel } from '../public/js/audio.js';
 import { AvalancheFront } from '../public/js/avalanche.js';
 import { Run, STEP } from '../public/js/run.js';
 import { decodeInput, recordInput } from '../public/js/replay.js';
 import { verifyRun } from '../verify-run.js';
+
+test('fast downhill jumps still distinguish a tap, a short hold, and a full hold', () => {
+  const levels = [0, 12, 100].map(heldTicks => {
+    const course = new Course(1);
+    course.prepare(260);
+    const player = new Player();
+    player.reset(0, course);
+    player.start(course);
+    player.speed = 26;
+
+    for (let tick = 0; tick < 150; tick++) {
+      const ev = player.update(STEP, { jumpPressed: tick === 0, jumpHeld: tick <= heldTicks }, course);
+      if (ev.land !== undefined) return landingLevel(ev.landingHeight, ev.jumpHold, ev.land);
+    }
+    assert.fail('The rider did not land');
+  });
+  assert.deepEqual(levels, [0, 1, 2]);
+  assert.equal(landingLevel(4, 0, 10), 2, 'a high drop still sounds hard without a held jump');
+});
 
 async function scoreFile(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'snowburst-test-'));

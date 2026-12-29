@@ -155,7 +155,9 @@ export class Player {
     this.speed = 0;
     this.vx = 0; this.vy = 0;
     this.onGround = true;
-    this.airPeakY = null;
+    this.airHeight = 0;
+    this.jumpHold = 0;
+    this.chargingJump = false;
     this.state = 'idle'; // idle | ride | tumble | fall
     this.stumble = 0;
     this.jumpCut = false;
@@ -204,7 +206,6 @@ export class Player {
     if (this.stumble > 0) this.stumble -= dt;
 
     if (this.state === 'ride') {
-      if (this.onGround) this.airPeakY = null;
       // ----- steering across the run -----
       // The rider carves: the arrow keys swing the board's heading (0 = straight down the fall line)
       // and the board travels along it. Turning across the slope bleeds speed, like a real board.
@@ -268,6 +269,9 @@ export class Player {
       this.boostS += ((this.boosting ? 1 : 0) - this.boostS) * (1 - Math.exp(-dt * (this.boosting ? 1.8 : 6))); // eases in over ~1.2 s
 
       if (this.onGround) {
+        this.airHeight = 0;
+        this.jumpHold = 0;
+        this.chargingJump = false;
         const e = 0.25;
         const og = course.gapAt(this.x); // nose resting on the far lip: read the slope there
         const sx = og ? og.x1 + e : this.x;
@@ -297,6 +301,7 @@ export class Player {
           this.onGround = false;
           this.vy += JUMP_V;
           this.jumpCut = false;
+          this.chargingJump = input.jumpHeld;
           ev.jump = true;
         }
       } else {
@@ -320,7 +325,8 @@ export class Player {
   }
 
   _air(dt, input, course, ev) {
-    this.airPeakY = Math.max(this.airPeakY ?? this.y, this.y);
+    this.chargingJump = this.chargingJump && input.jumpHeld;
+    if (this.chargingJump) this.jumpHold += dt;
     // ----- tricks -----
     if (input.trick && !this.trick && this.stumble <= 0) {
       const T = TRICKS[input.trick];
@@ -343,8 +349,8 @@ export class Player {
 
     // ----- over a crevasse: only the far lip can save you -----
     let edge = 0; // >0: landing with the board's nose on the far lip (0..1 = how much board is on)
+    const lipY = gap ? course.surface(gap.x1) : null;
     if (gap) {
-      const lipY = course.surface(gap.x1);
       const reached = this.x + NOSE >= gap.x1;
       if (reached && this.y < lipY - CATCH) {
         // feet are too low: the board smacks into the far wall
@@ -363,7 +369,8 @@ export class Player {
         this.y = lipY; // the board's nose bites and the rider hauls up onto the lip
       }
     }
-    const gy = edge ? course.surface(gap.x1) : course.ground(this.x);
+    const gy = gap ? (edge ? lipY : null) : course.surface(this.x);
+    this.airHeight = Math.max(this.airHeight, this.y - (gy ?? lipY));
 
     if (gy !== null) {
       if (this.y <= gy) {
@@ -380,8 +387,8 @@ export class Player {
         this.onGround = true;
         this.landComp = Math.min(0.24, impact * 0.025);
         ev.land = impact;
-        ev.landingDrop = Math.max(0, this.airPeakY - gy);
-        this.airPeakY = null;
+        ev.landingHeight = this.airHeight;
+        ev.jumpHold = this.jumpHold;
         if (edge && edge < 0.6) {
           // only the nose made it: weight thrown forward, knees buckle, a scramble to stay upright
           const sketch = 1 - edge / 0.6;

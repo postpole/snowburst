@@ -12,7 +12,7 @@ import { Player, TRICKS } from './player.js';
 import { Avalanche } from './avalanche.js';
 import { ParticlePool, Snowfall } from './particles.js';
 import { Mountains } from './mountains.js';
-import { RunAudio } from './audio.js?v=landings';
+import { RunAudio } from './audio.js?v=landing-variation';
 import { clamp, smoothstep } from './noise.js';
 
 // ---------------- renderer / scene ----------------
@@ -566,7 +566,7 @@ function animateObstacles(dt) {
 function handleEvents(ev) {
   if (ev.jump) puff(player.x, player.y, player.z, 12, 2);
   if (ev.land !== undefined) {
-    runAudio.land(ev.landingDrop);
+    runAudio.land(ev.landingHeight, ev.jumpHold, ev.land);
     puff(player.x, player.y, player.z, Math.min(40, 8 + ev.land * 3), 2 + ev.land * 0.2);
     if (ev.land > 9) shake = Math.max(shake, 0.4);
   }

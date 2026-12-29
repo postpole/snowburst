@@ -10,11 +10,16 @@ const landingUrls = [
   new URL('../audio/land-medium.wav', import.meta.url),
   new URL('../audio/land-hard.wav', import.meta.url),
 ];
-const mediumLandingDrop = 2.65;
-const hardLandingDrop = 3.45;
 const engulfFarLevel = 0.12;
 const engulfNearLevel = 0.72;
 const runFadeInSeconds = 1.2;
+
+export function landingLevel(height, heldFor, impact) {
+  // Height follows the local slope, so riding faster downhill doesn't make a small jump hard.
+  if (heldFor >= 0.3 || height >= 3.4 || impact >= 15) return 2;
+  if (heldFor >= 0.1 || height >= 2.6) return 1;
+  return 0;
+}
 
 function makeCarveBuffer(context) {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
@@ -91,11 +96,10 @@ export class RunAudio {
     return this.landingLoads[level];
   }
 
-  land(drop) {
+  land(height, heldFor, impact) {
     const output = this.run?.output;
     if (!output) return;
-    const level = drop >= hardLandingDrop ? 2 : drop >= mediumLandingDrop ? 1 : 0;
-    const buffer = this.landingBuffers[level];
+    const buffer = this.landingBuffers[landingLevel(height, heldFor, impact)];
     if (!buffer) return;
 
     const source = this.context.createBufferSource();
