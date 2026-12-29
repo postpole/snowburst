@@ -44,7 +44,7 @@ try {
   await page.route(/\/api\/scores\?summary=1$/, route => route.abort(), { times: 1 });
   await page.goto(url + '/?debug');
   await page.locator('#loading').waitFor({ state: 'hidden' });
-  await page.locator('#menu h3').filter({ hasText: 'Top runs on this device' }).waitFor();
+  await page.locator('#menu .board h3').filter({ hasText: 'Top runs on this device' }).waitFor();
   await page.getByRole('button', { name: 'Start run' }).click();
   for (const width of [560, 390, 320]) {
     await page.setViewportSize({ width, height: 540 });
@@ -78,11 +78,11 @@ try {
   await page.goto(pagesOrigin + '/global/');
   await page.locator('#scores-menu').getByText('Test Rider').waitFor();
   await page.locator('#menu .board-averages').filter({ hasText: '1 verified run' }).waitFor();
-  assert.equal(await page.locator('#menu h3').textContent(), 'Global leaderboard');
+  assert.equal(await page.locator('#menu .board h3').textContent(), 'Global leaderboard');
 
   await page.goto(pagesUrl + '?debug');
   await page.locator('#loading').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#menu h3').textContent(), 'Top runs on this device');
+  assert.equal(await page.locator('#menu .board h3').textContent(), 'Top runs on this device');
   await page.getByRole('button', { name: 'Start run' }).click();
   await page.evaluate(async () => {
     (await import('three')).Clock.prototype.getDelta = () => 0.25;
