@@ -67,6 +67,9 @@ export class RunAudio {
       run.engulfGain = context.createGain();
       run.engulfGain.gain.value = engulfFarLevel;
       run.engulfGain.connect(run.output);
+      run.landingGain = context.createGain();
+      run.landingGain.gain.value = 0.5;
+      run.landingGain.connect(run.output);
       await Promise.all([
         this.startLoop(run, 'wind', run.windGain),
         this.startLoop(run, 'engulf', run.engulfGain),
@@ -97,7 +100,7 @@ export class RunAudio {
   }
 
   land(height, heldFor, impact) {
-    const output = this.run?.output;
+    const output = this.run?.landingGain;
     if (!output) return;
     const buffer = this.landingBuffers[landingLevel(height, heldFor, impact)];
     if (!buffer) return;
