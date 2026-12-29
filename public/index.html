@@ -15,38 +15,42 @@
 <body>
   <div id="app"></div>
   <div id="danger"></div>
-  <div id="warn"><span>◀</span> AVALANCHE</div>
-
-  <div id="hud" class="hidden">
-    <div class="stats">
-      <div class="stat"><span class="label">Score</span><span class="val"><span id="score">0</span><small>pts</small></span></div>
-      <div class="stat"><span class="label">Distance</span><span class="val"><span id="dist">0</span><small>m</small></span></div>
-      <div class="stat"><span class="label">Speed</span><span class="val"><span id="speed">0</span><small>km/h</small></span></div>
-    </div>
-    <div id="meter">
-      <div class="meter-row"><span class="label">Snowburst</span><span id="lead">—</span></div>
-      <div class="meter-track"><div id="meter-fill"></div></div>
-      <div id="boost">
-        <div class="meter-row"><span class="label">Boost <kbd>Shift</kbd></span></div>
-        <div class="meter-track"><div id="boost-fill"></div></div>
-      </div>
-    </div>
-  </div>
-  <div id="combo">
-    <div class="cb-row"><span id="combo-label">NEAR MISS</span><span id="combo-mult">×1</span></div>
-    <div class="cb-track"><div id="combo-fill"></div></div>
-    <div id="combo-pts">+0</div>
-  </div>
   <div id="nitro-fx"></div>
   <div id="engulf"></div>
   <div id="burial"></div>
-  <div id="engulf-ui">
-    <div class="eg-title">ENGULFED</div>
-    <div class="eg-hint">Hold <kbd class="kb">Shift</kbd><b class="tc">BOOST</b> to break free</div>
-    <div class="meter-track"><div id="bury-fill"></div></div>
+
+  <div id="game-ui">
+    <div id="hud" class="hidden">
+      <div class="stats">
+        <div class="stat"><span class="label">Score</span><span class="val"><span id="score">0</span><small>pts</small></span></div>
+        <div class="stat"><span class="label">Distance</span><span class="val"><span id="dist">0</span><small>m</small></span></div>
+        <div class="stat"><span class="label">Speed</span><span class="val"><span id="speed">0</span><small>km/h</small></span></div>
+      </div>
+      <div id="meter">
+        <div class="meter-row"><span class="label">Snowburst</span><span id="lead">—</span></div>
+        <div class="meter-track"><div id="meter-fill"></div></div>
+        <div id="boost">
+          <div class="meter-row"><span class="label">Boost <kbd>Shift</kbd></span></div>
+          <div class="meter-track"><div id="boost-fill"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="feedback">
+      <div id="warn"><span>◀</span> AVALANCHE</div>
+      <div id="engulf-ui">
+        <div class="eg-title">ENGULFED</div>
+        <div class="eg-hint">Hold <kbd class="kb">Shift</kbd><b class="tc">BOOST</b> to break free</div>
+        <div class="meter-track"><div id="bury-fill"></div></div>
+      </div>
+      <div id="combo">
+        <div class="cb-row"><span id="combo-label">NEAR MISS</span><span id="combo-mult">×1</span></div>
+        <div class="cb-track"><div id="combo-fill"></div></div>
+        <div id="combo-pts">+0</div>
+      </div>
+      <div id="trick-pop"></div>
+    </div>
+    <div id="toast"></div>
   </div>
-  <div id="trick-pop"></div>
-  <div id="toast"></div>
 
   <div id="menu" class="overlay">
     <div class="panel">

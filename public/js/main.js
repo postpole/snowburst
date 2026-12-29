@@ -713,7 +713,11 @@ function simulate(dt) {
   if (state === 'playing' && viewTarget === 0 && run.ticks >= INTRO_TICKS) {
     viewTarget = 1;
     ui.touch.classList.add('chase');
-    toast('Jump <kbd>Space</kbd> · Steer <kbd>←</kbd><kbd>→</kbd> · Boost <kbd>Shift</kbd> · Skim past obstacles for near-miss combos · In the air: <kbd>↓</kbd> drop fast <kbd>Z</kbd> backflip <kbd>X</kbd> frontflip <kbd>C</kbd> 360 <kbd>V</kbd> roll', 6);
+    toast(`<div class="toast-controls">
+      <span><kbd>Space</kbd> Jump</span> <span><kbd>←</kbd><kbd>→</kbd> Steer</span> <span><kbd>Shift</kbd> Boost</span>
+      <span><kbd>↓</kbd> Drop fast</span> <span><kbd>Z</kbd> Backflip</span> <span><kbd>X</kbd> Frontflip</span>
+      <span><kbd>C</kbd> 360</span> <span><kbd>V</kbd> Roll</span>
+    </div><div class="toast-note">Skim past obstacles for near-miss combos.</div>`, 6);
   }
   viewT = clamp(viewT + (viewTarget ? dt : -dt) / 1.3, 0, 1);
   if (state === 'playing') {
