@@ -53,12 +53,14 @@
   </div>
 
   <div id="menu" class="overlay">
-    <div class="panel">
-      <p class="eyebrow">An endless descent</p>
-      <h1>SNOWBURST</h1>
+    <div class="panel game-panel menu-panel">
+      <header class="menu-hero">
+        <h1 class="sr-only">Snowburst</h1>
+        <img src="images/snowburst-artwork.png" alt="" width="934" height="1685" fetchpriority="high">
+      </header>
       <p class="tag">The mountain has let go. A wall of snow is right behind you. Ride fast, jump clean, don't look back.</p>
-      <button id="start" class="primary">Start run</button>
-      <p id="menu-best" class="best"></p>
+      <button id="start" class="primary"><span class="play-icon" aria-hidden="true"></span>Start run</button>
+      <p id="menu-best" class="best hidden"><span aria-hidden="true">🏆</span> Your best <strong id="menu-best-score"></strong></p>
       <section class="controls" aria-labelledby="controls-title">
         <h2 id="controls-title">Controls</h2>
         <ul class="movement">
@@ -103,11 +105,18 @@
   </div>
 
   <div id="over" class="overlay hidden">
-    <div class="panel">
-      <p class="eyebrow" id="over-sub"></p>
-      <h2 id="over-title">Buried</h2>
-      <div class="final"><span id="final-score">0</span><small>pts</small></div>
-      <p id="final-detail" class="detail"></p>
+    <div class="panel game-panel score-panel">
+      <header class="score-hero">
+        <p class="eyebrow" id="over-sub"></p>
+        <h2 id="over-title">Buried</h2>
+        <div class="final"><span id="final-score">0</span><small>pts</small></div>
+      </header>
+      <dl class="run-stats">
+        <div><dt>Distance</dt><dd id="final-distance"></dd></div>
+        <div><dt>Tricks</dt><dd id="final-tricks"></dd></div>
+        <div><dt>Near misses</dt><dd id="final-near"></dd></div>
+        <div><dt>Bonus points</dt><dd id="final-bonus"></dd></div>
+      </dl>
       <form id="submit-form" autocomplete="off">
         <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name">
         <button type="submit">Save score</button>

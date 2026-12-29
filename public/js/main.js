@@ -85,8 +85,9 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   hud: $('hud'), score: $('score'), dist: $('dist'), speed: $('speed'), fill: $('meter-fill'), lead: $('lead'),
   boostFill: $('boost-fill'), boostBox: $('boost'),
-  menu: $('menu'), over: $('over'), overTitle: $('over-title'), overSub: $('over-sub'), final: $('final-score'), finalDetail: $('final-detail'),
-  menuBest: $('menu-best'),
+  menu: $('menu'), over: $('over'), overTitle: $('over-title'), overSub: $('over-sub'), final: $('final-score'),
+  finalDistance: $('final-distance'), finalTricks: $('final-tricks'), finalNear: $('final-near'), finalBonus: $('final-bonus'),
+  menuBest: $('menu-best'), menuBestScore: $('menu-best-score'),
   danger: $('danger'), warn: $('warn'), form: $('submit-form'), name: $('name'), submitMsg: $('submit-msg'),
   scoresMenu: $('scores-menu'), scoresOver: $('scores-over'), touch: $('touch'), loading: $('loading'),
   pop: $('trick-pop'), toast: $('toast'),
@@ -94,8 +95,14 @@ const ui = {
   combo: $('combo'), comboLabel: $('combo-label'), comboMult: $('combo-mult'), comboFill: $('combo-fill'), comboPts: $('combo-pts'), nitroFx: $('nitro-fx'), engulfUi: $('engulf-ui'), buryFill: $('bury-fill'),
 };
 let best = 0;
+const scoreFormat = new Intl.NumberFormat();
 try { best = Number(localStorage.getItem('snowburst.best2')) || 0; ui.name.value = localStorage.getItem('snowburst.name') || ''; } catch { /* storage unavailable */ }
-ui.menuBest.textContent = best ? `Your best: ${best} pts` : '';
+showPersonalBest();
+
+function showPersonalBest() {
+  ui.menuBest.classList.toggle('hidden', !best);
+  ui.menuBestScore.textContent = `${scoreFormat.format(best)} pts`;
+}
 
 function renderScores(list, el) {
   el.innerHTML = '';
@@ -435,11 +442,14 @@ function showGameOver() {
   ui.toast.classList.remove('show'); toastTimer = 0;
   const isBest = lastScore > best;
   if (isBest) { best = lastScore; try { localStorage.setItem('snowburst.best2', best); } catch { /* ignore */ } }
-  ui.menuBest.textContent = `Your best: ${best} pts`;
+  showPersonalBest();
   ui.overTitle.textContent = deathReason === 'caught' ? 'Buried by the snowburst' : 'Lost in the crevasse';
-  ui.overSub.textContent = isBest ? 'New personal best!' : `Personal best: ${best} pts`;
-  ui.final.textContent = lastScore;
-  ui.finalDetail.textContent = `${lastDistance} m  ·  ${run.tricks} trick${run.tricks === 1 ? '' : 's'}  ·  ${run.nearCount} near miss${run.nearCount === 1 ? '' : 'es'}  (+${run.points})`;
+  ui.overSub.textContent = isBest ? 'New personal best!' : `Personal best: ${scoreFormat.format(best)} pts`;
+  ui.final.textContent = scoreFormat.format(lastScore);
+  ui.finalDistance.textContent = `${scoreFormat.format(lastDistance)} m`;
+  ui.finalTricks.textContent = scoreFormat.format(run.tricks);
+  ui.finalNear.textContent = scoreFormat.format(run.nearCount);
+  ui.finalBonus.textContent = `+${scoreFormat.format(run.points)}`;
   ui.submitMsg.textContent = '';
   delete ui.form.dataset.sent;
   ui.form.querySelector('button').disabled = lastScore < 1;
