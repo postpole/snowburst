@@ -237,6 +237,8 @@ if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch'
 
 $('start').addEventListener('click', () => startRun());
 $('restart').addEventListener('click', () => startRun());
+window.addEventListener('pointerup', () => runAudio.resume());
+window.addEventListener('keydown', () => runAudio.resume());
 ui.form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (ui.form.dataset.sent) return;
@@ -398,6 +400,7 @@ function newWorld() {
 }
 
 function startRun() {
+  runAudio.start();
   newWorld(); // fresh, randomly generated course every game
   player.start(course);
   state = 'playing';
@@ -408,7 +411,6 @@ function startRun() {
   ui.touch.classList.add('live');
   ui.touch.classList.remove('chase');
   input.jumpPressed = false; input.trick = null;
-  runAudio.start();
   toast('The snowburst is right behind you — ride!', 3.8);
 }
 
