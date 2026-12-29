@@ -72,8 +72,22 @@ button { font: inherit; cursor: pointer; }
   font: 700 21px/1.1 var(--display-font); letter-spacing: .055em; text-transform: uppercase; box-shadow: 0 8px 20px rgba(210,56,28,.35); }
 .primary:hover { filter: brightness(1.08); }
 .primary:focus-visible, input:focus-visible, #submit-form button:focus-visible { outline: 3px solid #f2b33d; outline-offset: 2px; }
-.controls { margin: 18px 0 4px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--muted); }
-.controls em { font-style: normal; }
+.controls { margin-top: 20px; text-align: left; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.controls h2 { margin-bottom: 9px; font-size: 25px; color: var(--ink); }
+.controls h3 { margin: 0 0 8px; font: 700 19px/1.1 var(--display-font); color: var(--ink); }
+.controls ul { list-style: none; padding: 0; margin: 0; }
+.controls kbd { margin: 0; text-align: center; }
+.movement { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.movement li { display: grid; align-content: start; gap: 3px; padding: 9px 10px;
+  background: rgba(255,255,255,.58); border: 1px solid var(--line); border-radius: 9px; }
+.movement strong { font-size: 14px; line-height: 1.2; color: var(--ink); }
+.control-keys { display: flex; gap: 4px; margin-bottom: 3px; }
+.trick-guide { margin-top: 13px; padding: 10px 11px; border-radius: 9px; background: rgba(185,210,234,.27); }
+.trick-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+.trick-keys li { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.trick-guide p { margin: 8px 0 0; }
+.controls .course-tips { display: grid; gap: 5px; margin-top: 11px; padding-left: 9px; border-left: 2px solid var(--accent); }
+.course-tips strong { color: var(--ink); margin-right: 4px; }
 kbd { display: inline-block; min-width: 26px; padding: 2px 6px; margin-right: 4px; border-radius: 5px; border: 1px solid var(--line);
   border-bottom-width: 2px; background: #fff; font: 600 12px ui-monospace, monospace; color: var(--ink); }
 .board { margin-top: 18px; text-align: left; border-top: 1px solid var(--line); padding-top: 14px; }

@@ -59,14 +59,45 @@
       <p class="tag">The mountain has let go. A wall of snow is right behind you. Ride fast, jump clean, don't look back.</p>
       <button id="start" class="primary">Start run</button>
       <p id="menu-best" class="best"></p>
-      <div class="controls">
-        <div><kbd>Space</kbd><kbd>↑</kbd> Jump <em>(hold for higher)</em></div>
-        <div><kbd>Shift</kbd> Boost <em>(hold)</em> · <kbd>↓</kbd> Brake <em>(in the air: drop fast)</em></div>
-        <div>Skim past rocks &amp; trees for near-miss combos (×2 to ×5) · grab rare ⚡ nitro</div>
-        <div><kbd>←</kbd><kbd>→</kbd> Steer <em>(once the camera is behind you)</em></div>
-        <div>In the air: <kbd>Z</kbd> Backflip <kbd>X</kbd> Frontflip <kbd>C</kbd> 360 <kbd>V</kbd> Roll</div>
-        <div><em>Land tricks upright for points and boost. Chain them for a multiplier.</em></div>
-      </div>
+      <section class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">Controls</h2>
+        <ul class="movement">
+          <li>
+            <div class="control-keys"><kbd>Space</kbd><kbd aria-label="Up arrow">↑</kbd></div>
+            <strong>Jump</strong>
+            <span>Hold to jump higher.</span>
+          </li>
+          <li>
+            <div class="control-keys"><kbd aria-label="Left arrow">←</kbd><kbd aria-label="Right arrow">→</kbd></div>
+            <strong>Steer</strong>
+            <span>Once the camera is behind you.</span>
+          </li>
+          <li>
+            <div class="control-keys"><kbd>Shift</kbd></div>
+            <strong>Boost</strong>
+            <span>Hold to boost.</span>
+          </li>
+          <li>
+            <div class="control-keys"><kbd aria-label="Down arrow">↓</kbd></div>
+            <strong>Brake / Drop</strong>
+            <span>Brake on snow. Drop fast in the air.</span>
+          </li>
+        </ul>
+        <div class="trick-guide">
+          <h3>Air tricks</h3>
+          <ul class="trick-keys">
+            <li><kbd>Z</kbd> Backflip</li>
+            <li><kbd>X</kbd> Frontflip</li>
+            <li><kbd>C</kbd> 360</li>
+            <li><kbd>V</kbd> Roll</li>
+          </ul>
+          <p>Land upright to earn points and refill boost. Chain tricks for a multiplier.</p>
+        </div>
+        <ul class="course-tips">
+          <li><strong>Near misses</strong> Skim past rocks and trees to build a <b>×2–×5</b> combo.</li>
+          <li><strong>Nitro</strong> Grab rare ⚡ pickups for a burst of speed.</li>
+        </ul>
+      </section>
       <div class="board"><h3>Global leaderboard</h3><p class="board-averages"></p><ol id="scores-menu"></ol></div>
     </div>
   </div>
