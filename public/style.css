@@ -239,9 +239,7 @@ body.touch #toast { bottom: calc(var(--toast-clearance) + 12px); }
     radial-gradient(ellipse 38% 34% at 50% 58%, rgba(236,242,249,.25) 0%, rgba(236,242,249,.78) 55%, rgba(242,246,251,.97) 100%); }
 #over.buried { background: linear-gradient(160deg, #ecf7ff88, #597a9b7a); }
 #burial { position: fixed; inset: 0; pointer-events: none; opacity: 0;
-  background:
-    radial-gradient(circle at 30% 40%, rgba(255,255,255,.6) 0 2px, transparent 3px) 0 0 / 120px 95px,
-    radial-gradient(ellipse 70% 60% at 50% 55%, #f6f9fc 0%, #e9eff6 70%, #dce5ef 100%); }
+  background: radial-gradient(ellipse 70% 60% at 50% 55%, #f6f9fc 0%, #e9eff6 70%, #dce5ef 100%); }
 #engulf-ui { display: none; width: min(300px, 100%); padding: 8px 14px 10px; border: 1px solid #fff; border-radius: 10px;
   background: var(--frost-strong); text-align: center; color: var(--ink); }
 #engulf-ui.on { display: block; }

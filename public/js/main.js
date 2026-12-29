@@ -825,7 +825,6 @@ function frame() {
   const burialT = caughtEnd ? (state === 'over' ? 1 : smoothstep(0.7, 1.6, deathTimer)) : 0;
   burialS += (burialT - burialS) * (1 - Math.exp(-dt * (burialT > burialS ? 6 : 3)));
   ui.burial.style.opacity = burialS.toFixed(3);
-  ui.burial.style.backgroundPosition = `${(time * 90) % 600}px ${(time * 25) % 600}px, 0 0`;
   avalanche.setNearFade(0.5 + whiteS * 5, 3 + whiteS * 17);
   ui.engulfUi.classList.toggle('on', engulfed && state === 'playing');
   if (engulfed) ui.buryFill.style.width = `${(bury * 100).toFixed(1)}%`;
