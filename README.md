@@ -25,7 +25,7 @@ Sustained high speed straightens newly generated canyons, with short, gentle ben
 
 If the snowburst catches you, you are **engulfed**, not dead. The screen whites out but you can still faintly see the rider and the
 run, and a bury meter starts filling. Hold **Shift** (BOOST on touch) to fight out: you get an emergency boost top-up the moment you
-are caught, and boosting slows the meter. Break clear of the front for a +250 escape bonus. Stay in too long and you are swept away and buried: the rider tumbles inside the cloud, the screen goes fully white and the sound fades out.
+are caught, and boosting slows the meter. Break clear of the front for a +250 escape bonus. Stay in too long and you are swept away and buried: the rider tumbles inside the cloud and the screen goes fully white.
 
 **Near misses:** skim past a rock or tree (or just clear its top) for points. The closer you pass, the more you score: NEAR MISS (under
 2.2 m) 50, CLOSE CALL 90, RAZOR CLOSE 150, INSANE (under 0.35 m) 250. Each near miss within the draining combo timer raises the multiplier
@@ -55,7 +55,8 @@ jump for a multiplier. Land mid-rotation and you bail.
 - `public/js/player.js`: the procedural snowboarder (IK legs and arms, physical materials, iridescent goggles) and the downhill physics.
 - `public/js/avalanche.js`: the snowburst, made of about 1,100 instanced billboard powder puffs, a rolling snow core and flying clumps.
   Its pace is set just under a perfectly tucked rider's top speed, so you must keep tucking and avoid crashes.
-- `public/js/mountains.js`, `particles.js`, `audio.js`: parallax ranges, spray and snowfall, and procedural WebAudio.
+- `public/js/mountains.js`, `particles.js`: parallax ranges, spray, and snowfall.
+- `public/js/audio.js`, `audio-loop.js`: board carving, wind, and distance-based avalanche audio that fades out on the score screen.
 - Adaptive resolution drops the pixel ratio automatically on slower GPUs.
 
 The global leaderboard verifies submitted runs by replaying the seed and controls at 60 physics steps per second. It displays the top 10 of the top 50 saved ranks and shows mean score and distance across all verified submissions with recorded distance, including runs outside the top 50. Each replay counts once. Legacy scores keep their ranks. Shared submissions support up to four hours of simulation and a 1 MB JSON request.

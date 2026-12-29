@@ -12,7 +12,7 @@ import { Player, TRICKS } from './player.js';
 import { Avalanche } from './avalanche.js';
 import { ParticlePool, Snowfall } from './particles.js';
 import { Mountains } from './mountains.js';
-import { Sfx } from './audio.js';
+import { RunAudio } from './audio.js';
 import { clamp, smoothstep } from './noise.js';
 
 // ---------------- renderer / scene ----------------
@@ -71,7 +71,7 @@ const avalanche = new Avalanche(scene, tex.cloud, assets);
 const spray = new ParticlePool(scene, 1800, tex.flake);
 const snowfall = new Snowfall(scene, tex.flake);
 const mountains = new Mountains(scene, HAZE.clone().convertSRGBToLinear(), sunDir);
-const sfx = new Sfx();
+const runAudio = new RunAudio();
 let course;
 
 function setParticleScale() {
@@ -398,8 +398,6 @@ function newWorld() {
 }
 
 function startRun() {
-  sfx.init();
-  sfx.mute(false);
   newWorld(); // fresh, randomly generated course every game
   player.start(course);
   state = 'playing';
@@ -410,6 +408,7 @@ function startRun() {
   ui.touch.classList.add('live');
   ui.touch.classList.remove('chase');
   input.jumpPressed = false; input.trick = null;
+  runAudio.start();
   toast('The snowburst is right behind you — ride!', 3.8);
 }
 
@@ -424,14 +423,13 @@ function die(reason) {
   shake = 1;
   if (player.state === 'crash') { player.endCrash(); player.crashS = null; } // board back on before the tumble
   if (reason === 'caught') {
-    player.state = 'tumble'; player.tumbleT = 0; sfx.caught();
+    player.state = 'tumble'; player.tumbleT = 0;
     carryV = player.speed; carryZ = player.z - course.center(player.x); // offset across the run
-  } else sfx.fall();
+  }
 }
 
 function showGameOver() {
   state = 'over';
-  sfx.mute(true);
   ui.toast.classList.remove('show'); toastTimer = 0;
   const isBest = lastScore > best;
   if (isBest) { best = lastScore; try { localStorage.setItem('snowburst.best2', best); } catch { /* ignore */ } }
@@ -447,6 +445,7 @@ function showGameOver() {
   ui.over.classList.remove('hidden');
   ui.hud.classList.add('hidden');
   ui.touch.classList.remove('live');
+  runAudio.stop();
   loadScores();
 }
 
@@ -483,7 +482,6 @@ function showCombo(ev) {
     ui.combo.className = `on lv${run.level}`;
     void ui.combo.offsetWidth;
     ui.combo.classList.add('bump');
-    sfx.near(3 - Math.min(3, tier), run.level);
     if (tier <= 1) shake = Math.max(shake, 0.25);
   }
   if (ev.comboEnded) toast(`Near-miss combo <b>+${ev.comboEnded}</b>`, 1.6);
@@ -554,39 +552,36 @@ function animateObstacles(dt) {
 }
 
 function handleEvents(ev) {
-  if (ev.jump) { sfx.jump(); puff(player.x, player.y, player.z, 12, 2); }
+  if (ev.jump) puff(player.x, player.y, player.z, 12, 2);
   if (ev.land) {
-    sfx.land(ev.land);
     puff(player.x, player.y, player.z, Math.min(40, 8 + ev.land * 3), 2 + ev.land * 0.2);
     if (ev.land > 9) shake = Math.max(shake, 0.4);
   }
-  if (ev.trickStart) sfx.whoosh();
   if (ev.trickDone) pop(TRICKS[ev.trickDone].name + '!', 'mid');
   if (ev.trickLanded) {
     const list = ev.trickLanded;
     const pts = ev.trickPoints;
     const names = list.map((k) => TRICKS[k].name).join(' + ');
     pop(`${names}${list.length > 1 ? ` ×${list.length}` : ''}  +${pts}`, 'good');
-    sfx.trick(list.length);
   }
-  if (ev.bail) { pop('BAILED!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.8); }
+  if (ev.bail) { pop('BAILED!', 'bad'); shake = Math.max(shake, 0.8); }
   if (ev.clutch) pop('CLUTCH SAVE!', 'mid');
-  if (ev.bodyHit) { sfx.hit(); shake = Math.max(shake, 0.35); puff(player.x, player.y + 0.2, player.z, 26, 2.5); }
+  if (ev.bodyHit) { shake = Math.max(shake, 0.35); puff(player.x, player.y + 0.2, player.z, 26, 2.5); }
   if (ev.grab) puff(player.x, player.y + 0.1, player.z, 8, 1.2);
-  if (ev.wallCrash) { pop('WALL!', 'bad'); sfx.hit(); shake = Math.max(shake, 0.6); puff(player.x, player.y + 0.6, player.z, 30, 3); }
+  if (ev.wallCrash) { pop('WALL!', 'bad'); shake = Math.max(shake, 0.6); puff(player.x, player.y + 0.6, player.z, 30, 3); }
   if (ev.scrape && Math.random() < 0.3) puff(player.x, player.y + 0.3, player.z, 3, 1.5);
   if (ev.obstacle) {
     const o = ev.obstacle;
     o.wobble = 1;
-    sfx.hit(); shake = Math.max(shake, 0.7); pop('CRASH!', 'bad');
+    shake = Math.max(shake, 0.7); pop('CRASH!', 'bad');
     puff(o.x, course.surface(o.x) + o.h * 0.6, o.full ? player.z : o.z, 45, 4);
   }
   if (ev.engulf) {
-    pop('ENGULFED!', 'bad'); sfx.whoosh(); shake = Math.max(shake, 0.6);
+    pop('ENGULFED!', 'bad'); shake = Math.max(shake, 0.6);
   }
-  if (ev.escape) { pop('ESCAPED!  +250', 'good'); sfx.trick(2); }
+  if (ev.escape) pop('ESCAPED!  +250', 'good');
   if (ev.pickup) {
-    pop('NITRO!', 'good'); sfx.nitro(); shake = Math.max(shake, 0.5);
+    pop('NITRO!', 'good'); shake = Math.max(shake, 0.5);
     puff(ev.pickup.x, course.surface(ev.pickup.x) + 0.9, ev.pickup.z, 30, 3);
   }
   showCombo(ev);
@@ -733,7 +728,7 @@ function simulate(dt) {
     const ev = player.update(dt, NOINPUT, course);
     if (state === 'dying') {
       avalanche.advance(dt, course, player.x);
-      if (ev.wallHit) { sfx.hit(); shake = Math.max(shake, Math.min(0.9, ev.wallHit * 0.08)); }
+      if (ev.wallHit) shake = Math.max(shake, Math.min(0.9, ev.wallHit * 0.08));
     }
     engulfed = false;
     player.engulfed = false;
@@ -796,8 +791,9 @@ function frame() {
   sun.position.set(fx + sunDir.x * 120, y - e * 5 + sunDir.y * 120, z + sunDir.z * 120);
   sun.target.position.set(fx, y - e * 5, z);
 
-  // audio + HUD
-  sfx.update(player.speed, player.onGround, danger, live, player.boosting);
+  runAudio.update(player.speed, state === 'playing' && player.onGround, player.boosting, engulfed ? 1 : danger);
+
+  // HUD
   nitroS += ((player.nitro > 0 && live ? Math.min(1, player.nitro * 2) : 0) - nitroS) * (1 - Math.exp(-dt * 6));
   ui.nitroFx.style.opacity = (nitroS * (0.75 + Math.sin(time * 18) * 0.25)).toFixed(3);
   ui.danger.style.opacity = (danger * danger * (1 - whiteS)).toFixed(3);
