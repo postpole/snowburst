@@ -12,6 +12,7 @@ const landingUrls = [
 ];
 const hardLandingHeight = 3.4;
 const landingVolume = 0.5 * 10 ** (-9 / 20);
+const softLandingTrim = 10 ** (-6 / 20);
 const engulfFarLevel = 0.12;
 const engulfNearLevel = 0.72;
 const runFadeInSeconds = 1.2;
@@ -72,6 +73,9 @@ export class RunAudio {
       run.landingGain = context.createGain();
       run.landingGain.gain.value = landingVolume;
       run.landingGain.connect(run.output);
+      run.softLandingGain = context.createGain();
+      run.softLandingGain.gain.value = softLandingTrim;
+      run.softLandingGain.connect(run.landingGain);
       await Promise.all([
         this.startLoop(run, 'wind', run.windGain),
         this.startLoop(run, 'engulf', run.engulfGain),
@@ -102,18 +106,20 @@ export class RunAudio {
   }
 
   land(height = 0, heldFor, impact) {
-    const output = this.run?.landingGain;
-    if (!output) return;
-    const buffer = this.landingBuffers[landingLevel(height, heldFor, impact)];
+    const run = this.run;
+    if (!run?.landingGain) return;
+    const level = landingLevel(height, heldFor, impact);
+    const buffer = this.landingBuffers[level];
     if (!buffer) return;
 
+    const output = level === 0 ? run.softLandingGain : run.landingGain;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     if (height < hardLandingHeight) {
       const filter = this.context.createBiquadFilter();
       const opening = clamp((height - 1.5) / (hardLandingHeight - 1.5), 0, 1);
       filter.type = 'lowpass';
-      filter.frequency.value = 2000 * 6 ** opening;
+      filter.frequency.value = 600 * (12000 / 600) ** opening;
       filter.Q.value = -3;
       source.connect(filter).connect(output);
     } else {
