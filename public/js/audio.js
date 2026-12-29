@@ -1,4 +1,5 @@
 import { loadLoop, playLoop } from './audio-loop.js';
+import { smoothstep } from './noise.js';
 
 const loopUrls = {
   wind: new URL('../audio/wind-snow.wav', import.meta.url),
@@ -42,11 +43,14 @@ export class RunAudio {
       run.carve.connect(run.filter).connect(run.carveGain).connect(run.output);
       run.carve.start();
 
+      run.windGain = context.createGain();
+      run.windGain.gain.value = 0;
+      run.windGain.connect(run.output);
       run.engulfGain = context.createGain();
       run.engulfGain.gain.value = engulfFarLevel;
       run.engulfGain.connect(run.output);
       await Promise.all([
-        this.startLoop(run, 'wind', run.output),
+        this.startLoop(run, 'wind', run.windGain),
         this.startLoop(run, 'engulf', run.engulfGain),
       ]);
     } catch (error) {
@@ -77,6 +81,8 @@ export class RunAudio {
     const level = riding && onGround ? 0.7 * Math.min(0.12, speed / 260) * (boosting ? 1.8 : 1) : 0;
     run.carveGain.gain.setTargetAtTime(level, now, 0.06);
     run.filter.frequency.setTargetAtTime(boosting ? 1900 : 2600, now, 0.1);
+    const windLevel = smoothstep(8, 36, speed);
+    run.windGain.gain.setTargetAtTime(windLevel, now, 0.2);
     const engulfLevel = engulfFarLevel + (engulfNearLevel - engulfFarLevel) * proximity ** 2;
     run.engulfGain.gain.setTargetAtTime(engulfLevel, now, 0.14);
   }
