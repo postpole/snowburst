@@ -1,10 +1,14 @@
 const crossfadeSeconds = 0.15;
 const loopFadeInSeconds = 0.6;
 
-export async function loadLoop(context, url) {
+export async function loadAudioBuffer(context, url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Audio request failed (${response.status}) for ${url}`);
-  const buffer = await context.decodeAudioData(await response.arrayBuffer());
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+export async function loadLoop(context, url) {
+  const buffer = await loadAudioBuffer(context, url);
   const overlap = Math.min(Math.round(crossfadeSeconds * buffer.sampleRate), Math.floor(buffer.length / 2));
   const tailStart = buffer.length - overlap;
   // Blend the opening into the tail, then wrap to the first sample after the blend.

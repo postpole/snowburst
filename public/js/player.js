@@ -155,6 +155,7 @@ export class Player {
     this.speed = 0;
     this.vx = 0; this.vy = 0;
     this.onGround = true;
+    this.airPeakY = null;
     this.state = 'idle'; // idle | ride | tumble | fall
     this.stumble = 0;
     this.jumpCut = false;
@@ -203,6 +204,7 @@ export class Player {
     if (this.stumble > 0) this.stumble -= dt;
 
     if (this.state === 'ride') {
+      if (this.onGround) this.airPeakY = null;
       // ----- steering across the run -----
       // The rider carves: the arrow keys swing the board's heading (0 = straight down the fall line)
       // and the board travels along it. Turning across the slope bleeds speed, like a real board.
@@ -318,6 +320,7 @@ export class Player {
   }
 
   _air(dt, input, course, ev) {
+    this.airPeakY = Math.max(this.airPeakY ?? this.y, this.y);
     // ----- tricks -----
     if (input.trick && !this.trick && this.stumble <= 0) {
       const T = TRICKS[input.trick];
@@ -377,6 +380,8 @@ export class Player {
         this.onGround = true;
         this.landComp = Math.min(0.24, impact * 0.025);
         ev.land = impact;
+        ev.landingDrop = Math.max(0, this.airPeakY - gy);
+        this.airPeakY = null;
         if (edge && edge < 0.6) {
           // only the nose made it: weight thrown forward, knees buckle, a scramble to stay upright
           const sketch = 1 - edge / 0.6;

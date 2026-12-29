@@ -1,10 +1,17 @@
-import { loadLoop, playLoop } from './audio-loop.js';
+import { loadAudioBuffer, loadLoop, playLoop } from './audio-loop.js?v=landings';
 import { clamp, smoothstep } from './noise.js';
 
 const loopUrls = {
   wind: new URL('../audio/wind-snow.wav', import.meta.url),
   engulf: new URL('../audio/engulf.wav', import.meta.url),
 };
+const landingUrls = [
+  new URL('../audio/land-soft.wav', import.meta.url),
+  new URL('../audio/land-medium.wav', import.meta.url),
+  new URL('../audio/land-hard.wav', import.meta.url),
+];
+const mediumLandingDrop = 2.65;
+const hardLandingDrop = 3.45;
 const engulfFarLevel = 0.12;
 const engulfNearLevel = 0.72;
 const runFadeInSeconds = 1.2;
@@ -18,6 +25,8 @@ function makeCarveBuffer(context) {
 
 export class RunAudio {
   loops = {};
+  landingBuffers = [];
+  landingLoads = [];
 
   async start() {
     this.stop(0.015);
@@ -56,6 +65,7 @@ export class RunAudio {
       await Promise.all([
         this.startLoop(run, 'wind', run.windGain),
         this.startLoop(run, 'engulf', run.engulfGain),
+        ...landingUrls.map((url, level) => this.loadLanding(level, url)),
       ]);
     } catch (error) {
       if (this.run === run) console.warn('Could not start all Snowburst audio', error);
@@ -69,6 +79,29 @@ export class RunAudio {
     });
     const loop = await this.loops[name];
     if (this.run === run) run[name] = playLoop(this.context, output, loop);
+  }
+
+  loadLanding(level, url) {
+    this.landingLoads[level] ??= loadAudioBuffer(this.context, url).then(buffer => {
+      this.landingBuffers[level] = buffer;
+    }).catch(error => {
+      this.landingLoads[level] = null;
+      throw error;
+    });
+    return this.landingLoads[level];
+  }
+
+  land(drop) {
+    const output = this.run?.output;
+    if (!output) return;
+    const level = drop >= hardLandingDrop ? 2 : drop >= mediumLandingDrop ? 1 : 0;
+    const buffer = this.landingBuffers[level];
+    if (!buffer) return;
+
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(output);
+    source.start();
   }
 
   resume() {
