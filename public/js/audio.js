@@ -10,13 +10,15 @@ const landingUrls = [
   new URL('../audio/land-medium.wav', import.meta.url),
   new URL('../audio/land-hard.wav', import.meta.url),
 ];
+const hardLandingHeight = 3.4;
+const landingVolume = 0.5 * 10 ** (-9 / 20);
 const engulfFarLevel = 0.12;
 const engulfNearLevel = 0.72;
 const runFadeInSeconds = 1.2;
 
 export function landingLevel(height, heldFor, impact) {
   // Height follows the local slope, so riding faster downhill doesn't make a small jump hard.
-  if (heldFor >= 0.3 || height >= 3.4 || impact >= 15) return 2;
+  if (heldFor >= 0.3 || height >= hardLandingHeight || impact >= 15) return 2;
   if (heldFor >= 0.1 || height >= 2.6) return 1;
   return 0;
 }
@@ -68,7 +70,7 @@ export class RunAudio {
       run.engulfGain.gain.value = engulfFarLevel;
       run.engulfGain.connect(run.output);
       run.landingGain = context.createGain();
-      run.landingGain.gain.value = 0.5;
+      run.landingGain.gain.value = landingVolume;
       run.landingGain.connect(run.output);
       await Promise.all([
         this.startLoop(run, 'wind', run.windGain),
@@ -99,7 +101,7 @@ export class RunAudio {
     return this.landingLoads[level];
   }
 
-  land(height, heldFor, impact) {
+  land(height = 0, heldFor, impact) {
     const output = this.run?.landingGain;
     if (!output) return;
     const buffer = this.landingBuffers[landingLevel(height, heldFor, impact)];
@@ -107,7 +109,16 @@ export class RunAudio {
 
     const source = this.context.createBufferSource();
     source.buffer = buffer;
-    source.connect(output);
+    if (height < hardLandingHeight) {
+      const filter = this.context.createBiquadFilter();
+      const opening = clamp((height - 1.5) / (hardLandingHeight - 1.5), 0, 1);
+      filter.type = 'lowpass';
+      filter.frequency.value = 2000 * 6 ** opening;
+      filter.Q.value = -3;
+      source.connect(filter).connect(output);
+    } else {
+      source.connect(output);
+    }
     source.start();
   }
 

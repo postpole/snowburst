@@ -12,7 +12,7 @@ import { Player, TRICKS } from './player.js';
 import { Avalanche } from './avalanche.js';
 import { ParticlePool, Snowfall } from './particles.js';
 import { Mountains } from './mountains.js';
-import { RunAudio } from './audio.js?v=landing-level';
+import { RunAudio } from './audio.js?v=landing-high-cut';
 import { clamp, smoothstep } from './noise.js';
 
 // ---------------- renderer / scene ----------------
