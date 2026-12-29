@@ -1,5 +1,5 @@
 import { loadLoop, playLoop } from './audio-loop.js';
-import { smoothstep } from './noise.js';
+import { clamp, smoothstep } from './noise.js';
 
 const loopUrls = {
   wind: new URL('../audio/wind-snow.wav', import.meta.url),
@@ -7,6 +7,7 @@ const loopUrls = {
 };
 const engulfFarLevel = 0.12;
 const engulfNearLevel = 0.72;
+const runFadeInSeconds = 1.2;
 
 function makeCarveBuffer(context) {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
@@ -30,6 +31,9 @@ export class RunAudio {
       if (this.run !== run) return;
 
       run.output = context.createGain();
+      run.fadeStartedAt = context.currentTime;
+      run.output.gain.setValueAtTime(0, run.fadeStartedAt);
+      run.output.gain.linearRampToValueAtTime(1, run.fadeStartedAt + runFadeInSeconds);
       run.output.connect(context.destination);
       run.carve = context.createBufferSource();
       run.carve.buffer = this.carveBuffer ??= makeCarveBuffer(context);
@@ -94,7 +98,9 @@ export class RunAudio {
 
     const now = this.context.currentTime;
     const end = now + fadeSeconds;
-    run.output.gain.setValueAtTime(1, now);
+    const level = clamp((now - run.fadeStartedAt) / runFadeInSeconds, 0, 1);
+    run.output.gain.cancelScheduledValues(now);
+    run.output.gain.setValueAtTime(level, now);
     run.output.gain.linearRampToValueAtTime(0, end);
     run.carve.onended = () => run.output.disconnect();
     run.carve.stop(end);

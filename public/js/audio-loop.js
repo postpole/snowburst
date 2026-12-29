@@ -1,4 +1,5 @@
 const crossfadeSeconds = 0.15;
+const loopFadeInSeconds = 0.6;
 
 export async function loadLoop(context, url) {
   const response = await fetch(url);
@@ -27,7 +28,7 @@ export function playLoop(context, output, { buffer, loopStart }) {
   const gain = context.createGain();
   const now = context.currentTime;
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(1, now + 0.01);
+  gain.gain.linearRampToValueAtTime(1, now + loopFadeInSeconds);
   source.connect(gain).connect(output);
   source.start(now);
   return source;
