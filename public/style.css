@@ -82,13 +82,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe7; col
 .eyebrow { margin: 0 0 6px; font: 700 14px/1.15 var(--display-font); letter-spacing: .12em;
   text-transform: uppercase; color: var(--accent); }
 .panel h2 { margin: 0; font: 700 clamp(28px, 7vw, 38px)/1.08 var(--display-font); text-wrap: balance; }
-.tag { max-width: 42ch; margin: 0 auto 13px; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
 button { font: inherit; cursor: pointer; }
 .primary { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px;
   padding: 10px 15px; border: 1px solid #df420e; border-top-color: #ffb16b; border-radius: 9px;
   background: linear-gradient(180deg, #f65f08, #df3409); color: #fff;
   font: 700 27px/1 var(--display-font); letter-spacing: .05em; text-transform: uppercase;
   box-shadow: 0 3px 0 #b92b0c, 0 8px 16px #bc36143d; text-shadow: 0 1px 2px #842505; }
+#start { width: 82%; margin: 3px auto 0; }
 .play-icon { width: 13px; height: 16px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .primary:hover { filter: brightness(1.08); }
 .primary:focus-visible, input:focus-visible, #submit-form button:focus-visible { outline: 3px solid #f2b33d; outline-offset: 2px; }
